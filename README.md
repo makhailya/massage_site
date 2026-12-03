@@ -1,48 +1,19 @@
-# MAKHAILYA
+# Илья Маханек — массаж
 
-Публичный сайт полностью статический: HTML, CSS, JavaScript и ресурсы. GitHub
-Pages публикует три страницы без этапа сборки.
-
-| Адрес на GitHub Pages | Страница |
-| --- | --- |
-| `/massage_site/` | Главная с выбором направления — массаж или ремонт техники |
-| `/massage_site/massage/` | Услуги массажа, цены, информация о специалисте и контакты |
-| `/massage_site/repair/` | Ремонт и настройка компьютеров и смартфонов, обслуживание ПО и домашних сетей |
-
-Старые ссылки на главную с якорями `#services`, `#about`, `#help`, `#contact`
-и `#top` открывают соответствующие разделы страницы массажа с исходными
-параметрами запроса. При отключённом JavaScript на главной доступны обычные
-ссылки на оба направления и разделы массажа.
-
-## Структура
-
-| Путь | Назначение |
-| --- | --- |
-| `index.html`, `massage/index.html`, `repair/index.html` | Три публичные страницы |
-| `css/home.css`, `css/style.css`, `css/repair.css` | Стили главной, массажа и ремонта соответственно |
-| `js/home.js` | Перенаправление старых якорных ссылок |
-| `js/script.js` | Анимации страницы массажа через GSAP и ScrollTrigger |
-| `assets/fonts/` | Локальные шрифты Onest и Unbounded и их лицензии SIL OFL |
-| `assets/images/` | Favicon, иллюстрации, портрет и изображения для предпросмотра ссылок |
-| `sitemap.xml` | Карта трёх публичных страниц |
-| `.github/workflows/pages.yml` | Публикация статического сайта на GitHub Pages |
-| `app.py`, `static/` | Необязательное FastAPI-приложение: отдельно отдаёт `static/index.html` и ресурсы из `static/` |
-| `requirements.txt`, `requirements-dev.txt`, `tests/test_app.py` | Зависимости приложения, разработки и существующие тесты |
-| `Dockerfile`, `docker-compose.yml` | Необязательная конфигурация Docker для FastAPI и Cloudflare Tunnel; GitHub Pages её не использует |
-| `.env.example` | Образец переменных окружения без секретных значений |
+Статический сайт массажа в Балтыме и Верхней Пышме. Главная содержит услуги, цены, информацию о мастере, фото и контакты. Старый маршрут `massage/` ведёт на главную и сохраняет якорь. Страница `repair/` остаётся доступна до переключения на новый сайт ремонта.
 
 ## Локальный просмотр публичного сайта
 
-Из корня репозитория запустите простой HTTP-сервер:
-
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1
+output="$(mktemp -d)/public"
+python3 scripts/package_site.py "$output"
+python3 scripts/check_site.py "$output"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$output"
 ```
 
-Откройте <http://localhost:8000/>. Шрифты и изображения загружаются локально.
-GSAP и ScrollTrigger на странице массажа загружаются с cdnjs; при недоступном
-CDN контент остаётся видимым. Портрет использует адаптивные WebP с резервным
-JPEG.
+Откройте `http://127.0.0.1:8000/`. Для статической сборки используйте Python 3.9+.
+
+[Исходный аудит](SEO_AUDIT.md) · [Семантика](SEO_KEYWORDS.md) · [Миграция](MIGRATION_REPORT.md) · [Публикация и откат](DEPLOYMENT.md) · [Подключение поисковых систем](SEARCH_CONSOLE_SETUP.md) · [Итог проверок](SEO_REPORT.md)
 
 ## Необязательный локальный FastAPI
 
@@ -91,19 +62,6 @@ python -m uvicorn app:app --reload --host 127.0.0.1 --port 8000
 python -m pytest
 ```
 
-## Публикация на GitHub Pages
+## Публикация
 
-В настройках репозитория откройте **Settings → Pages → Build and deployment →
-Source** и выберите **GitHub Actions**. Workflow **Publish landing to GitHub
-Pages** запускается при отправке изменений в `main` по путям, указанным в
-`pages.yml`. Ручной запуск доступен в **Actions → Publish landing to GitHub
-Pages → Run workflow → main**.
-
-Workflow копирует корневые файлы `index.html` и `sitemap.xml`, а также каталоги
-`massage/`, `repair/`, `css/`, `js/` и `assets/` целиком в отдельный пакет
-GitHub Pages. Если добавите публичный файл или каталог верхнего уровня,
-обновите список копирования и пути запуска в `pages.yml`. Backend-код,
-`static/`, Docker-файлы и `.env` в пакет не входят.
-
-После публикации проверьте [главную страницу](https://makhailya.github.io/massage_site/)
-и [карту сайта](https://makhailya.github.io/massage_site/sitemap.xml).
+Текущий сайт обслуживается GitHub Pages через Actions на ветке `main`. Workflow собирает статический артефакт из файлов, перечисленных в `scripts/package_site.py`. Порядок публикации и переключения старых ссылок описан в [DEPLOYMENT.md](DEPLOYMENT.md).
