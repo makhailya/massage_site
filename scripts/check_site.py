@@ -1,10 +1,10 @@
 """Validate the static artifact's local links, anchors, sitemap and metadata."""
-from collections import Counter
-from html.parser import HTMLParser
 import json
-from pathlib import Path
 import re
 import sys
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 

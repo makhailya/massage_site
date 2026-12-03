@@ -2,8 +2,8 @@
 import argparse
 import html
 import json
-from pathlib import Path
 import shutil
+from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
