@@ -5,6 +5,7 @@ name: Publish landing to GitHub Pages
     branches: [main]
     paths:
       - index.html
+      - google77f3108c0e058c36.html
       - 404.html
       - scripts/**
       - massage/**
