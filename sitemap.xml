@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://makhailya.github.io/massage_site/</loc>
-  </url>
-  <url>
-    <loc>https://makhailya.github.io/massage_site/massage/</loc>
-  </url>
-  <url>
-    <loc>https://makhailya.github.io/massage_site/repair/</loc>
-  </url>
+  <url><loc>https://makhailya.github.io/massage_site/</loc></url>
+  <url><loc>https://makhailya.github.io/massage_site/repair/</loc></url>
 </urlset>

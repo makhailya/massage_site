@@ -496,3 +496,15 @@
     html{scroll-behavior:auto}
     *,*::before,*::after{transition:none!important;animation:none!important}
   }
+
+/* Local service heading and native FAQ disclosure. */
+.hero h1 {
+  display: block;
+  font-size: clamp(2rem, 1rem + 3.2vw, 4.25rem);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.local-info { max-width: 760px; }
+.local-info details { border-top: 1px solid var(--line); }
+.local-info summary { padding-block: 12px; cursor: pointer; }
+.local-info a { text-decoration: underline; }
