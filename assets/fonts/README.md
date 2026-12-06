@@ -4,8 +4,12 @@
 | --- | --- | --- | --- |
 | `onest-latin-cyrillic.woff2` | Onest | 2.001 | 400–500 |
 | `unbounded-latin-cyrillic.woff2` | Unbounded | 1.701 | 500–700 |
+| `cormorant-garamond-cyrillic.woff2`, `cormorant-garamond-latin.woff2` | Cormorant Garamond | Google Fonts v21 | 500 |
 
-Исходники взяты из официального репозитория Google Fonts:
+Cormorant Garamond поставляется двумя готовыми подмножествами из [Google Fonts CSS API](https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500).
+Лицензия SIL Open Font License 1.1 лежит в `OFL-Cormorant-Garamond.txt`.
+
+Исходники Onest и Unbounded взяты из официального репозитория Google Fonts:
 
 - [Onest](https://github.com/google/fonts/tree/main/ofl/onest).
 - [Unbounded](https://github.com/google/fonts/tree/main/ofl/unbounded).
