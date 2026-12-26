@@ -75,7 +75,7 @@
 
 ### 3.2. Структура файлов
 
-Фактическая структура после SPA-002:
+Фактическая структура после SPA-004:
 
 ```text
 js/
@@ -83,15 +83,19 @@ js/
   legacy-massage.js
   scene/
     boot.js                     # gate, динамический import, fallback, реакции на среду/BFCache
-    app.js                      # SceneApp: оркестрация, пауза, качество, visibility, lifecycle
-    config.js                   # версия Three.js, профили качества, лимиты, тайминги
+    app.js                      # SceneApp: оркестрация, свет/материал/композиция/камера, lifecycle
+    config.js                   # Three.js версия, профили качества, камеры, лимиты, композиции, тон-маппинг
     core/
       host.js                   # SceneHost: WebGLRenderer, canvas, resize, context lost/restored, stats
       loop.js                   # FrameLoop: один rAF, delta clamp, start/stop/onFrame/dispose/renderOnce
       quality.js                # QualityManager: профили, pixel budget, адаптация по frame time
       lifecycle.js              # DisposableRegistry, addListener/addObserver, disposeObject3D
     world/
-      demo-scene.js             # технический прототип: 3 процедурные формы, свет, тени, ambient
+      hero-scene.js             # hero-мир: фон, slate-сцена, свет+камера+камни, тон-маппинг, dispose
+      camera.js                 # CameraRig: 6 режимов, переходы, ambient-цикл, setProgress
+      lighting.js               # key/fill/rim/hemi + процедурная PMREM-студия, тени по tier
+      stones.js                 # 5 детерминированных базальтовых камней, композиции, посадка, капли
+      materials.js              # процедурный PBR: basalt (влажность/минералы/рельеф) + slate
   vendor/
     three/
       three.module.js           # Three.js 0.188.0 (MIT), официальная сборка npm
@@ -101,7 +105,7 @@ js/
       README.md                 # версия, источник, sha256, правила обновления
 dev/
   scene-lab/
-    index.html
+    index.html                  # + LIGHTING/MATERIAL/CAMERA/COMPOSITION панели, пресеты JSON
     lab.css
     lab.js
     debug-hud.js
@@ -109,6 +113,13 @@ scripts/
   package_site.py               # production allowlist; extra_files для будущих runtime-модулей
   package_scene_lab.py          # dev-only preview: production + Scene Lab + scene/vendor
   check_site.py                 # ссылки, JS imports, CSS url(), запрет dev-артефактов
+tests/
+  browser/
+    core.test.mjs              # контракты ядра (SPA-002)
+    scene-lab.test.mjs         # Scene Lab UI/lifecycle/gates (SPA-002, обновлён под hero-мир)
+    hero-world.test.mjs        # камни/свет/камера/материалы/композиции/утечки (SPA-003/004)
+    scene-lab-qa.mjs           # QA-сборка SPA-002 (артефакты)
+    hero-world-qa.mjs          # QA-сборка SPA-003/004 (артефакты)
 ```
 
 Целевые модули последующих задач (создаются только вместе с реальным поведением):
@@ -116,11 +127,10 @@ scripts/
 ```text
 js/scene/core/scroll.js         # SPA-010: нативный ScrollController
 js/scene/core/input.js          # SPA-009: указатель/touch
-js/scene/core/assets.js         # SPA-004+: манифест и загрузка GLB/текстур
-js/scene/world/{hero-scene,camera,lighting,stones,candle,water,steam,botanicals,particles,postfx}.js
+js/scene/world/{candle,water,steam,botanicals,particles,postfx}.js
 js/scene/shaders/{steam,water,flame}.glsl.js
 js/scene/{certificate,finale}.js
-assets/{models,textures,env}/   # только локальные лицензированные ресурсы
+assets/{models,textures,env}/   # только локальные лицензированные ресурсы (см. D-023)
 ```
 
 ### 3.3. Контракты ядра (SPA-002)
@@ -153,9 +163,10 @@ assets/{models,textures,env}/   # только локальные лицензи
 |---|---:|---:|---:|---:|---|
 | DPR cap | 2.0 | 1.75 | 1.5 | 1.25 | — |
 | Pixel budget (drawing buffer) | 4 200 000 | 3 200 000 | 2 200 000 | 1 400 000 | — |
-| Сегменты процедурных форм (demo) | 64 | 48 | 36 | 24 | — |
+| Сегменты камней (LOD detail icosphere) | 64 (5) | 48 (4) | 36 (3) | 24 (2) | — |
+| Капли воды (InstancedMesh) | 72 | 48 | 24 | 10 | — |
 | Тени | PCF, 2048 | PCF, 1024 | PCF, 1024 | Basic, 512 | нет |
-| `geometries` demo | 4 | 4 | 4 | 4 | 0 |
+| Треугольники сцены (5 камней + капли) | 12 964 | 8 844 | 5 124 | 2 604 | 0 |
 | WebGL | да | да | да | да | нет |
 
 Формула фактического pixel ratio: `min(devicePixelRatio, profile.dprCap, sqrt(profile.maxPixels / max(1, cssWidth * cssHeight)))`. На больших CSS-viewport эффективный DPR может быть меньше 1 — это сознательная плата за соблюдение площади буфера. Примеры расчёта при `devicePixelRatio=2`: 1440×900 ULTRA → 1.80 (буфер 2592×1620 = 4 199 040 px), HIGH → 1.75 (3 969 000 px); 1920×1080 ULTRA → 1.42 (3 201 539 px), HIGH → 1.24 (3 112 243 px); 390×844 ULTRA → 2.0 (1 316 640 px), MEDIUM → 1.5 (740 610 px). Реальные размеры буфера доступны в Debug HUD и `getSnapshot().host`.

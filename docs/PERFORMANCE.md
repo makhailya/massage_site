@@ -176,3 +176,40 @@ python3 scripts/package_scene_lab.py <out> && python3 scripts/check_site.py --al
 ```
 
 Артефакты SPA-002: `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-002/` (скриншоты desktop/mobile/clean/wireframe/HUD, `quality-comparison/`, `scene-lab-demo.webm`, `browser-qa.json`, `performance.json`, `SPA-002_REPORT.md`, `SPA-002-review.zip`). Реальные мобильные устройства, нагрев/батарея и GPU-время остаются вне этого замера.
+
+## 12. SPA-003/SPA-004 — свет, камера, камни (2026-12-27)
+
+Условия: те же (Apple M4, headless Chromium, `angle-metal`, пакет `package_scene_lab.py`, subpath `/massage_site/`). CPU/rAF pacing, не GPU-таймер.
+
+| Метрика (1280×800, DPR 1, ULTRA) | SPA-002 (демо) | SPA-004 (hero) |
+|---|---:|---:|
+| Темп кадров | 60,0 fps (16,65/17,7 мс) | 60,0 fps (avg ~16,6 / p95 18,7 мс) |
+| Draw calls | 7 | 13 |
+| Triangles | 36 352 | 12 964 |
+| Geometries / textures | 4 / 4 | 8 / 8 |
+| Активных контекстов / rAF после 12 циклов | 0 / 0 | 0 / 0 |
+
+Матрица качества (1280×800, DPR 1):
+
+| Tier | Segments → LOD detail | Треугольники (5 камней + капли) | Капли (InstancedMesh) | Тени | Draw calls |
+|---|---|---:|---:|---|---:|
+| ULTRA | 64 → 5 | 12 964 | 72 | PCF 2048 | 13 |
+| HIGH | 48 → 4 | 8 844 | 48 | PCF 1024 | 13 |
+| MEDIUM | 36 → 3 | 5 124 | 24 | PCF 1024 | 13 |
+| LOW | 24 → 2 | 2 604 | 10 | Basic 512 | 13 |
+
+- LOD: `PolyhedronGeometry` даёт 20·(detail+1)² граней на камень: 180/320/500/720; уровни 2/3/4/5 по segments 24/36/48/64.
+- DPR 2 (1440×900): ratio 1,8, buffer 2592×1620 = 4 199 040 px ≤ 4,2 Мп ✓.
+- 10 циклов «композиция × качество»: счётчики geometries/textures стабильны, 0 глубоких пересечений.
+- Проверка контактов: raycast-посадка (центр + 4 точки опоры) + объёмная raycast-проверка проникновений (не AABB); легитимные опоры «камень на камне» не считаются пересечением.
+- Визуальные метрики (PIL-анализ скриншотов, 160×100 downsample): desktop zen-stack — верх кадра 24,9 lum (тёплый градиент фона), центр 73,3 (освещённые камни), низ 121,4; mobile 390×844 — верх 41,6 (фон), центр 29,3 (базальт на тёплом фоне), black-доля 0,51 (тёмная SPA-сцена с живым фоном).
+- Тон-маппинг ACES/AgX/Neutral переключается на рендерере; центр кадра: 73,3 / 79,1 / 63,3 lum соответственно.
+
+Команды воспроизведения:
+
+```bash
+node --test tests/browser/*.test.mjs          # 36 тестов: ядро + Scene Lab + hero-world
+node tests/browser/hero-world-qa.mjs           # QA-артефакты SPA-003/SPA-004 в архиве
+```
+
+Артефакты: `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-004/` (`tone-mapping/`, `quality-comparison/`, `compositions/`, `material-iterations/`, 3 видео, `browser-qa.json`, `performance.json`, `SPA-004_REPORT.md`, `SPA-004-review.zip`).
