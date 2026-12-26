@@ -111,7 +111,7 @@
 | CLS | ≤ 0,01 (цель 0) |
 | TBT (mobile lab) | ≤ 200 мс |
 | Начальный JS до 3D-загрузки | ≤ 45 КБ gzip |
-| Ленивый 3D-чанк (Three.js + GSAP + код сцены) | ≤ 300 КБ gzip; декодеры — по требованию |
+| Ленивый 3D-чанк (Three.js + код сцены) | ≤ 500 КБ gzip (Three.js 0.188.0 module+core ≈ 423 КиБ gzip; D-020); декодеры — по требованию |
 | CSS (все стили главной) | ≤ 50 КБ gzip |
 | Шрифты главной | ≤ 70 КБ |
 | Стартовая передача до 3D | ≤ 300 КБ (как в baseline) |
@@ -139,3 +139,40 @@
 Тяжёлые артефакты SPA-000 (36 скриншотов, Lighthouse JSON/HTML, `browser.json`, `axe.json`, скрипт) сохранены вне публичного пакета:
 
 `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-000/baseline/`
+
+## 11. SPA-002 — ядро 3D и Scene Lab (2026-12-26)
+
+Условия: Apple M4, macOS, headless Chromium 145 (Playwright 1.58.2, `--use-angle=metal --ignore-gpu-blocklist --enable-gpu`), ANGLE Metal Renderer: Apple M4. Пакет — `scripts/package_scene_lab.py`, раздан под project subpath `/massage_site/`. Это **CPU/rAF pacing** в headless-браузере, а не GPU-таймер и не замер реального iPhone.
+
+| Метрика (1280×800, DPR 1, ULTRA) | Значение |
+|---|---:|
+| Темп кадров за 3,75 с | 60,0 fps (16,65 мс avg / 17,7 мс p95) |
+| Drawing buffer | 1280×800 = 1 024 000 px (бюджет 4 200 000) |
+| Draw calls / triangles | 7 / 36 352 |
+| Geometries / textures | 4 / 4 |
+| Init (12 циклов, среднее) | 50,0 мс (без сна) |
+| Активных WebGL-контекстов / незавершённых rAF после 12 циклов | 0 / 0 (максимум rAF одновременно — 1) |
+| Listeners после 12 циклов init/dispose | возврат к baseline (0) |
+
+Матрица качества (1280×800, DPR 1; в реальном DPR 2 pixel budget дополнительно снижает ratio):
+
+| Tier | DPR cap | Pixel budget | Segments | Тени | Triangles | Draw calls |
+|---|---:|---:|---:|---|---:|---:|
+| ULTRA | 2,0 | 4,2 Мп | 64 | PCF 2048 | 36 352 | 7 |
+| HIGH | 1,75 | 3,2 Мп | 48 | PCF 1024 | 20 352 | 7 |
+| MEDIUM | 1,5 | 2,2 Мп | 36 | PCF 1024 | 11 376 | 7 |
+| LOW | 1,25 | 1,4 Мп | 24 | Basic 512 | 5 024 | 7 |
+
+- Проверка pixel budget на 1440×900 DPR 2: ULTRA → ratio 1,8, buffer 2592×1620 = 4 199 040 px ≤ 4,2 Мп; HIGH → ratio 1,571 (DPR cap 1,75 урезан бюджетом), buffer ≤ 3,2 Мп; LOW → ratio ≤ 1,25, buffer ≤ 1,4 Мп.
+- Headless Chromium по умолчанию (без GPU-флагов) не имеет WebGL2 и корректно уходит в STATIC `no-webgl2`; автотесты выбирают рабочий backend (`angle-metal`, fallback `swiftshader`) и печатают его. WebKit headless в этом окружении дал реальный WebGL2 (7 draw calls, 36 352 треугольника) и прошёл smoke-проверки.
+- `three.module.js` + `three.core.js`: 675 006 + 1 500 994 байт raw, ≈ 423 КиБ gzip; в production-пакет SPA-002 не входят (подключение — SPA-011, явный allowlist `SCENE_RUNTIME`). OrbitControls (41 008 байт) загружается только в Scene Lab динамическим импортом после готовности сцены.
+
+Команды воспроизведения:
+
+```bash
+node --test tests/browser/*.test.mjs          # 27 тестов: ядро + Chromium/WebKit smoke
+node tests/browser/scene-lab-qa.mjs            # скриншоты, видео, JSON, отчёт, ZIP в архиве
+python3 scripts/package_scene_lab.py <out> && python3 scripts/check_site.py --allow-dev <out>
+```
+
+Артефакты SPA-002: `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-002/` (скриншоты desktop/mobile/clean/wireframe/HUD, `quality-comparison/`, `scene-lab-demo.webm`, `browser-qa.json`, `performance.json`, `SPA-002_REPORT.md`, `SPA-002-review.zip`). Реальные мобильные устройства, нагрев/батарея и GPU-время остаются вне этого замера.

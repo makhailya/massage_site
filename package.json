@@ -1,0 +1,13 @@
+{
+  "name": "warm-serenity-3d-dev",
+  "private": true,
+  "description": "Dev-only browser test tooling for the static Warm Serenity site. Not required at runtime or for GitHub Pages.",
+  "scripts": {
+    "preview:lab": "python3 scripts/package_scene_lab.py dist/lab-preview",
+    "test:browser": "node --test tests/browser/*.test.mjs",
+    "test:visual": "node tests/browser/scene-lab-qa.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}

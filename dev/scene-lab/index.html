@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>Scene Lab — Warm Serenity 3D</title>
+  <link rel="stylesheet" href="./lab.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../../js/vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="lab" id="lab">
+    <h1 class="visually-hidden">Scene Lab — локальная лаборатория 3D-сцены</h1>
+    <div class="stage" id="scene" data-state="idle" aria-label="Интерактивная 3D-сцена с массажными камнями"></div>
+
+    <p class="fallback" id="fallback" hidden role="status"></p>
+
+    <aside class="panel lab-ui" id="panel" aria-label="Управление сценой">
+      <header class="panel__header">
+        <span class="brand">Warm Serenity <span class="brand__accent">Scene Lab</span></span>
+        <span class="status" id="status" data-status="idle" role="status" aria-live="polite">Загрузка…</span>
+      </header>
+      <div class="panel__grid">
+        <button type="button" class="control" id="btn-auto-rotate" aria-pressed="true">
+          <span class="control__dot" aria-hidden="true"></span>Авто-вращение
+        </button>
+        <button type="button" class="control" id="btn-pause" aria-pressed="false">
+          <span class="control__dot" aria-hidden="true"></span>Пауза
+        </button>
+        <button type="button" class="control" id="btn-wireframe" aria-pressed="false">
+          <span class="control__dot" aria-hidden="true"></span>Wireframe
+        </button>
+        <button type="button" class="control" id="btn-reset">Сброс камеры</button>
+      </div>
+      <label class="field" for="quality">
+        <span class="field__label">Качество</span>
+        <select id="quality" class="select">
+          <option value="">Авто</option>
+          <option value="ULTRA">ULTRA</option>
+          <option value="HIGH">HIGH</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="LOW">LOW</option>
+        </select>
+      </label>
+      <div class="panel__footer">
+        <button type="button" class="link-btn" id="btn-debug" aria-pressed="false">Debug HUD</button>
+        <button type="button" class="link-btn" id="btn-clean">Без интерфейса</button>
+      </div>
+      <p class="hint">Мышь или палец — вращение, колесо или pinch — масштаб. Esc — выйти из режима без интерфейса.</p>
+    </aside>
+
+    <section class="hud" id="hud" aria-label="Debug HUD" hidden></section>
+
+    <button type="button" class="exit-clean lab-ui" id="btn-exit-clean" hidden>Показать интерфейс <kbd>Esc</kbd></button>
+  </main>
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>

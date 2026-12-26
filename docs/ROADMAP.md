@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | SPA-000 | Аудит проекта | — | отчёт, baseline, ветка, документация | done |
 | SPA-001 | Утверждение технической архитектуры | 000 | утверждённые решения D-015…D-021, границы модулей | done |
-| SPA-002 | Основа Three.js и renderer | 001 | `boot`, `SceneApp`, единый renderer, QualityManager, loop, lifecycle, Scene Lab, fallback | in progress |
+| SPA-002 | Основа Three.js и renderer | 001 | `boot`, `SceneApp`, единый renderer, QualityManager, loop, lifecycle, Scene Lab, fallback | done |
 | SPA-003 | Камера и освещение | 002 | камера, ключевой/заполняющий свет, окружение, тени | planned |
 | SPA-004 | Реалистичные горячие камни | 003 | базальтовые камни, влажность, капли | planned |
 | SPA-005 | Свеча и пламя | 003 | воск, фитиль, анимированное пламя и свет | planned |

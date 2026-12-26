@@ -46,6 +46,17 @@ python3 scripts/check_site.py "$out"
 # локальный просмотр
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$out"
 
+# dev-превью Scene Lab (не публикуется, раздаётся под /massage_site/)
+lab="$(mktemp -d)/preview"
+python3 scripts/package_scene_lab.py "$lab"
+python3 scripts/check_site.py --allow-dev "$lab"
+python3 -m http.server 8130 --bind 127.0.0.1 --directory "$(dirname "$lab")"
+# → http://127.0.0.1:8130/massage_site/dev/scene-lab/?debug=1
+
+# браузерные тесты ядра и Scene Lab (Playwright, dev-only; npm install уже нужен)
+node --test tests/browser/*.test.mjs
+node tests/browser/scene-lab-qa.mjs   # артефакты в ~/Develop/archive/agent-runs/massage_site/
+
 # существующие тесты FastAPI: .venv в worktree может отсутствовать
 # (создайте `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`
 # или используйте .venv основного checkout, не коммитя его)
@@ -55,7 +66,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$out"
 .venv/bin/python -m ruff check .
 ```
 
-Тесты и baseline для 3D/Playwright подключаются в SPA-002/SPA-019; при наличии QA-скриптов фиксируй команды в `PERFORMANCE.md`.
+Команды и ограничения QA SPA-002 зафиксированы в `docs/PERFORMANCE.md` (раздел 11). В headless Chromium без GPU-флагов WebGL2 нет — тесты сами выбирают `angle-metal`/`swiftshader`.
 
 ## Definition of Done
 

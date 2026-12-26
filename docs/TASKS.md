@@ -34,6 +34,7 @@
 
 ## SPA-002 — Основа Three.js и renderer
 
+- **Статус:** done (2026-12-26).
 - **Цель:** создать минимальный, надёжный фундамент 3D: feature gate, один renderer, QualityManager, единый rAF, lifecycle, fallback и контекст-лост.
 - **Зависимости:** SPA-001.
 - **Файлы:** `js/scene/boot.js`, `js/scene/app.js`, `js/scene/core/{quality,host,loop,lifecycle,assets}.js`, `js/vendor/three/**` (локально), `index.html` (точка подключения `boot.js`), `scripts/package_site.py`, `scripts/check_site.py`, `.github/workflows/pages.yml`, `tests/`.
@@ -41,7 +42,7 @@
 - **Ограничения:** Three.js только локально (MIT), без CDN; не добавлять финальные визуальные объекты; не создавать второй WebGL-контекст; не блокировать первый экран; не менять контент.
 - **Критерии приёмки:** при WebGL2 и `no-preference` создаётся ровно один контекст и один rAF; при reduced motion/ошибке/отсутствии WebGL импорт Three.js не происходит и остаётся fallback; `dispose()` идемпотентен и освобождает ресурсы; context lost не роняет страницу; tier сохраняется и адаптируется; новые файлы попадают в пакет и CI.
 - **Проверки:** `package_site.py` + `check_site.py`; pytest; Playwright Chromium/WebKit (3D on, WebGL off, reduced motion, `WEBGL_lose_context`, resize); проверка числа контекстов/rAF; консоль без ошибок; размер lazy-чанка в бюджете.
-- **Результат:** работающий каркас 3D-подсистемы без визуальной сцены.
+- **Результат:** выполнен. Реализованы `js/scene/{boot,app,config}.js`, `core/{host,loop,quality,lifecycle}.js`, `world/demo-scene.js` (техническая демо-сцена для Scene Lab), локальный Three.js 0.188.0, dev-only Scene Lab с Debug HUD, `package_scene_lab.py`, расширенные `package_site.py`/`check_site.py`, Python- и Playwright-тесты, QA-артефакты в архиве. Отклонения от исходного текста задания согласованы решениями D-016/D-018/D-020: `StageRegistry`/scissor и `core/assets.js` не создавались до реальной необходимости; production `index.html` 3D не подключает до SPA-011; `PCFSoftShadowMap` заменён на PCF/Basic; OrbitControls только в dev.
 
 ---
 

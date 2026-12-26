@@ -37,6 +37,18 @@ MASSAGE = (
 )
 REPAIR = ("css/repair.css", "assets/images/social-repair.jpg")
 
+# Runtime 3D modules are intentionally NOT part of the SPA-002 production package:
+# index.html does not load them yet (SPA-011). They are listed here as the future
+# explicit allowlist and are copied only when requested via extra_files.
+SCENE_RUNTIME = (
+    "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
+    "js/scene/core/lifecycle.js", "js/scene/core/loop.js",
+    "js/scene/core/quality.js", "js/scene/core/host.js",
+    "js/scene/world/demo-scene.js",
+    "js/vendor/three/three.module.js", "js/vendor/three/three.core.js",
+    "js/vendor/three/LICENSE", "js/vendor/three/README.md",
+)
+
 
 def https_base(value):
     parts = urlsplit(value)
@@ -47,36 +59,42 @@ def https_base(value):
     return value
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="new directory outside the source tree")
-    parser.add_argument("--public-url", type=https_base)
-    parser.add_argument("--repair-url", type=https_base, help="verified destination for the legacy repair page")
-    args = parser.parse_args()
-    massage = (ROOT / "massage").is_dir()
-    original = PAGES + ("massage_site/" if massage else "repair_site/")
-    public_url = args.public_url or original
-    output = args.output.resolve()
-    if output.is_relative_to(ROOT) or output.exists():
-        parser.error("Output must be a new directory outside the source tree")
-    if args.repair_url and (not massage or any(
-            args.repair_url.startswith(url) for url in (original, public_url))):
-        parser.error("Repair destination must be on a separate site")
+def validate_output(output, root=ROOT):
+    resolved = output.resolve()
+    if resolved.is_relative_to(root.resolve()) or resolved.exists():
+        raise ValueError("Output must be a new directory outside the source tree")
+    return resolved
 
-    files = COMMON + (MASSAGE + ("assets/images/social-repair.jpg",) if massage
-                      else REPAIR + ("assets/images/repair-devices.svg",))
-    if massage and not args.repair_url:
-        files += ("repair/index.html", "css/repair.css")
+
+def package_site(output, public_url=None, repair_url=None, extra_files=(), root=ROOT):
+    """Copy the allowlisted site into a new directory and rewrite absolute URLs."""
+    root = Path(root).resolve()
+    output = validate_output(output, root)
+    massage = (root / "massage").is_dir()
+    original = PAGES + ("massage_site/" if massage else "repair_site/")
+    public_url = public_url or original
+    if repair_url and (not massage or any(
+            repair_url.startswith(url) for url in (original, public_url))):
+        raise ValueError("Repair destination must be on a separate site")
+
+    files = list(COMMON)
+    files += list(MASSAGE + ("assets/images/social-repair.jpg",) if massage
+                  else REPAIR + ("assets/images/repair-devices.svg",))
+    if massage and not repair_url:
+        files += ["repair/index.html", "css/repair.css"]
+    files += list(extra_files)
+    if len(files) != len(set(files)):
+        raise ValueError("Duplicate file in package manifest")
     for name in files:
-        source = ROOT / name
+        source = root / name
         if source.resolve() != source or not source.is_file():
-            parser.error(f"Expected a regular source file: {name}")
+            raise ValueError(f"Expected a regular source file: {name}")
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
 
-    if args.repair_url:
-        target = html.escape(args.repair_url, quote=True)
+    if repair_url:
+        target = html.escape(repair_url, quote=True)
         (output / "repair").mkdir()
         (output / "repair/index.html").write_text(f"""<!doctype html>
 <html lang="ru">
@@ -96,7 +114,7 @@ def main():
 </html>
 """, encoding="utf-8")
         (output / "js/legacy-repair.js").write_text(
-            f"const destination = new URL({json.dumps(args.repair_url)});\n"
+            f"const destination = new URL({json.dumps(repair_url)});\n"
             "destination.hash = window.location.hash;\n"
             "window.location.replace(destination.href);\n", encoding="utf-8",
         )
@@ -106,7 +124,7 @@ def main():
         ), encoding="utf-8")
 
     for path in [*output.rglob("*.html"), output / "sitemap.xml"]:
-        if args.repair_url and path == output / "repair/index.html":
+        if repair_url and path == output / "repair/index.html":
             continue
         content = path.read_text(encoding="utf-8")
         path.write_text(content.replace(original, public_url), encoding="utf-8")
@@ -115,6 +133,19 @@ def main():
         (output / "robots.txt").write_text(
             f"User-agent: *\nAllow: /\nSitemap: {public_url}sitemap.xml\n", encoding="utf-8"
         )
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="new directory outside the source tree")
+    parser.add_argument("--public-url", type=https_base)
+    parser.add_argument("--repair-url", type=https_base, help="verified destination for the legacy repair page")
+    args = parser.parse_args()
+    try:
+        package_site(args.output, public_url=args.public_url, repair_url=args.repair_url)
+    except ValueError as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
