@@ -1,4 +1,4 @@
-/** Central configuration for the 3D subsystem (SPA-002). */
+/** Central configuration for the 3D subsystem (SPA-002..SPA-004). */
 
 export const THREE_VERSION = '0.188.0';
 
@@ -6,11 +6,11 @@ export const TIERS = ['ULTRA', 'HIGH', 'MEDIUM', 'LOW', 'STATIC'];
 
 /** Render profiles, ordered from highest to lowest. See docs/ARCHITECTURE.md §3.4. */
 export const PROFILES = deepFreeze({
-  ULTRA: { name: 'ULTRA', dprCap: 2.0, maxPixels: 4_200_000, segments: 64, shadows: { enabled: true, type: 'PCF', mapSize: 2048 } },
-  HIGH: { name: 'HIGH', dprCap: 1.75, maxPixels: 3_200_000, segments: 48, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
-  MEDIUM: { name: 'MEDIUM', dprCap: 1.5, maxPixels: 2_200_000, segments: 36, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
-  LOW: { name: 'LOW', dprCap: 1.25, maxPixels: 1_400_000, segments: 24, shadows: { enabled: true, type: 'BASIC', mapSize: 512 } },
-  STATIC: { name: 'STATIC', dprCap: 0, maxPixels: 0, segments: 0, shadows: { enabled: false, type: 'NONE', mapSize: 0 } },
+  ULTRA: { name: 'ULTRA', dprCap: 2.0, maxPixels: 4_200_000, segments: 64, droplets: 72, shadows: { enabled: true, type: 'PCF', mapSize: 2048 } },
+  HIGH: { name: 'HIGH', dprCap: 1.75, maxPixels: 3_200_000, segments: 48, droplets: 48, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
+  MEDIUM: { name: 'MEDIUM', dprCap: 1.5, maxPixels: 2_200_000, segments: 36, droplets: 24, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
+  LOW: { name: 'LOW', dprCap: 1.25, maxPixels: 1_400_000, segments: 24, droplets: 10, shadows: { enabled: true, type: 'BASIC', mapSize: 512 } },
+  STATIC: { name: 'STATIC', dprCap: 0, maxPixels: 0, segments: 0, droplets: 0, shadows: { enabled: false, type: 'NONE', mapSize: 0 } },
 });
 
 export const AUTO_TIERS = ['ULTRA', 'HIGH', 'MEDIUM', 'LOW'];
@@ -33,11 +33,59 @@ export const HUD = deepFreeze({
 });
 
 export const CAMERA = deepFreeze({
-  fov: 35,
+  fov: 34,
   near: 0.1,
-  far: 60,
-  position: [0.35, 2.85, 9.1],
-  target: [0, 0.2, 0],
+  far: 80,
+  transitionSeconds: 1.15,
+  ambientCycleSeconds: 24,
+  desktopOffset: [-0.12, 0.3, 1],
+  mobileOffset: [0.05, 0.24, 1],
+  detailOffset: [0.55, 0.28, 1],
+  topOffset: [0.001, 1, 0.22],
+  sideOffset: [1, 0.2, 0.04],
+});
+
+export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOBILE'];
+
+export const COMPOSITIONS = ['zen-stack', 'natural-spa', 'editorial-hero'];
+
+export const COMPOSITION_LABELS = deepFreeze({
+  'zen-stack': 'Zen Stack',
+  'natural-spa': 'Natural SPA',
+  'editorial-hero': 'Editorial Hero',
+});
+
+export const TONE_MAPPINGS = ['ACES', 'AGX', 'NEUTRAL'];
+
+export const LIGHTING_DEFAULTS = deepFreeze({
+  key: 1.0,
+  fill: 1.0,
+  rim: 1.0,
+  environment: 1.0,
+  exposure: 1.05,
+  toneMapping: 'ACES',
+  shadows: true,
+});
+
+export const MATERIAL_DEFAULTS = deepFreeze({
+  basaltColor: '#242424',
+  roughness: 0.5,
+  wetness: 0.55,
+  relief: 0.55,
+  mineral: 0.5,
+  droplets: true,
+});
+
+export const SCENE_LIMITS = deepFreeze({
+  key: [0, 3],
+  fill: [0, 3],
+  rim: [0, 3],
+  environment: [0, 3],
+  exposure: [0.4, 2.2],
+  roughness: [0.2, 0.85],
+  wetness: [0, 1],
+  relief: [0, 1.5],
+  mineral: [0, 1],
 });
 
 export const DEFAULT_TIER = 'HIGH';
@@ -48,6 +96,14 @@ export function isValidTier(tier) {
 
 export function isRenderTier(tier) {
   return isValidTier(tier) && tier !== 'STATIC';
+}
+
+export function isComposition(name) {
+  return typeof name === 'string' && COMPOSITIONS.includes(name);
+}
+
+export function isCameraMode(mode) {
+  return typeof mode === 'string' && CAMERA_MODES.includes(mode);
 }
 
 function deepFreeze(value) {
