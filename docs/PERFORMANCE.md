@@ -1,0 +1,141 @@
+# Производительность и baseline
+
+## 1. Условия baseline
+
+- Дата: 2026-12-26; коммит: `dab9ace6fd8ae95a56f194304b71b9db4a1772e5` (`main`, production-состояние).
+- Машина: Apple M4, macOS 27.3.1 (Darwin arm64).
+- Сборка: `python3 scripts/package_site.py <tmp>/public`, затем `check_site.py` — `OK: 4 HTML pages, 2 sitemap URLs, local links and JSON-LD`; 40 файлов, 4 647 783 байта (4,43 МиБ).
+- Локальный сервер: `python3 -m http.server 8123 --bind 127.0.0.1` по HTTP; без CDN, кэш-заголовков и сетевого RTT.
+- Инструменты: Lighthouse 13.8.0 (системный Chrome 159.0.8154.113, mobile и desktop пресеты, по одному прогону); Playwright 1.58.2 (Chromium 145.0.7632.6, WebKit 26.0); axe-core 4.14.1; Node 24.22.2; Python 3.13.17.
+- Это локальные лабораторные замеры, а не полевые Core Web Vitals. Реальные мобильные устройства и сеть не измерялись.
+
+## 2. Lighthouse
+
+| Режим | Performance | Accessibility | Best Practices | SEO | LCP | CLS | TBT | FCP | Speed Index |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Mobile (эмуляция throttling) | 100 | 100 | 100 | 100 | 1,501 с | 0 | 0 мс | 0,901 с | 0,901 с |
+| Desktop | 100 | 100 | 100 | 100 | 0,463 с | 0 | 0 мс | 0,329 с | 0,329 с |
+
+- Mobile: 9 запросов, 178 053 байта (173,9 КиБ): document — 1/24,5 КБ, stylesheet — 1/22,8 КБ, script — 1/17,5 КБ, font — 3/64,8 КБ, image — 2/48,1 КБ, other — 1/0,4 КБ. Видео и часть изображений ниже первого экрана в этот замер не входят.
+- Desktop: 10 запросов, 225 405 байт (220,1 КиБ): image — 3/95,4 КБ, font — 3/64,8 КБ, document — 1/24,5 КБ, stylesheet — 1/22,8 КБ, script — 1/17,5 КБ.
+- Аудит `agentic-browsing` также 100 (не входит в классические четыре категории).
+- Lighthouse отметил информационные возможности: `unminified-css`, `unminified-javascript`, `cache-insight`, `network-dependency-tree-insight`, `render-blocking-insight` (на desktop также `image-delivery-insight`). Они не снизили категории в локальном прогоне, но станут важны при добавлении 3D-чанка.
+
+## 3. Размеры значимых ресурсов
+
+Публичный пакет (40 файлов, 4 538,9 КиБ):
+
+| Ресурс | Размер | Примечание |
+|---|---:|---|
+| `assets/video/massage-intro.mp4` | 3 120,9 КБ | H.264 720×1280, 30 fps, AAC, 28,97 с; загружается только по действию |
+| `assets/images/gift-certificate.jpg` | 311,6 КБ | fallback, современные браузеры берут WebP |
+| `assets/video/massage-preview.mp4` | 200,1 КБ | H.264 360×640, 24 fps, 3,17 с; лениво при попадании в зону видимости |
+| `assets/images/gift-certificate.webp` | 112,1 КБ | 1240×1654 |
+| `assets/images/warm-hero.jpg` | 109,2 КБ | fallback 1536×1024 |
+| `assets/images/social-selector.jpg` | 86,4 КБ | OG-изображение для другого сайта/страницы |
+| `assets/images/hero.jpg` | 75,8 КБ | fallback портрета 675×900 |
+| `assets/images/warm-hero.webp` | 54,5 КБ | основной hero 1536×1024 |
+| `assets/fonts/unbounded-latin-cyrillic.woff2` | 51,5 КБ | не используется на главной |
+| `assets/fonts/onest-latin-cyrillic.woff2` | 27,4 КБ | основной текст |
+| `assets/images/warm-hero-mobile.webp` | 24,6 КБ | hero 640×820 для ≤640px |
+| `assets/images/massage-poster.webp` | 23,6 КБ | постер видео 540×960 |
+| `assets/fonts/cormorant-garamond-latin.woff2` | 22,7 КБ | дисплейный шрифт, латиница |
+| `css/style.css` | 22,0 КБ | 22 573 байта; gzip ≈ 5,8 КБ |
+| `assets/images/hero-675.webp` | 22,0 КБ | портрет 675×900 |
+| `assets/images/reviews/review-tm-2025-07-14.webp` | 18,4 КБ | скриншот отзыва 1508×316 |
+| `js/warm-serenity.js` | 16,9 КБ | 17 286 байт; gzip ≈ 5,1 КБ |
+| `assets/images/hero-576.webp` | 14,6 КБ | портрет 576×768 |
+| `assets/images/hero-360.webp` | 7,3 КБ | портрет 360×480 |
+| `assets/fonts/cormorant-garamond-cyrillic.woff2` | 12,6 КБ | дисплейный шрифт, кириллица |
+| `index.html` | 23,8 КБ | 24 339 байт; gzip ≈ 5,9 КБ |
+
+Остальные файлы пакета: `css/repair.css` (12,2 КБ), `repair/index.html` (13,7 КБ), `404.html`, `massage/index.html`, `sitemap.xml`, `favicon.svg`, OG-изображения, лицензии шрифтов, 4 остальных скриншота отзывов (10,9–12,8 КБ), `repair-devices.svg`, `social-selector.svg`.
+
+Фактическая загрузка главной в Chromium 1280×900 после полной прокрутки (Playwright, включая ленивые изображения и превью): **10 ресурсов, ~533 КБ**: fonts 63,6 КБ, CSS 22,3 КБ, JS 17,2 КБ, изображения 206,0 КБ (включая сертификат 112,4 КБ), видео-превью 200,4 КБ, документ ~24 КБ. Без превью и изображений ниже первого экрана стартовая загрузка близка к Lighthouse: ~150–220 КБ.
+
+## 4. Браузерная матрица (Playwright, локальный HTTP)
+
+Ширины: 320, 375, 390, 430, 768, 1024, 1280, 1440, 1920; высота 844 (мобильные) / 900 (остальные). Для каждой ширины и браузера сняты hero и full-page скриншоты, выполнена прокрутка до конца с возвратом наверх.
+
+| Ширина | Chromium: высота страницы / переполнение / ошибки | WebKit: высота страницы / переполнение / ошибки |
+|---:|---|---|
+| 320 | 7115 px / нет / 0 | 7074 px / нет / 0 |
+| 375 | 6996 / нет / 0 | 6959 / нет / 0 |
+| 390 | 6932 / нет / 0 | 6898 / нет / 0 |
+| 430 | 6860 / нет / 0 | 6829 / нет / 0 |
+| 768 | 5254 / нет / 0 | 5230 / нет / 0 |
+| 1024 | 5525 / нет / 0 | 5511 / нет / 0 |
+| 1280 | 6035 / нет / 0 | 6020 / нет / 0 |
+| 1440 | 6401 / нет / 0 | 6379 / нет / 0 |
+| 1920 | 6726 / нет / 0 | 6705 / нет / 0 |
+
+- Горизонтального переполнения (`scrollWidth > clientWidth + 1`) нет ни на одной ширине в обоих браузерах.
+- Console errors, page errors и failed requests: **0** во всех 18 прогонах.
+- Изображения: 4 из 4 загружены после прокрутки; ленивые портрет/сертификат/постер работают.
+- Меню: на 390 px `toggleHidden=false`, `navHidden=true`; открытие/закрытие меняет `aria-expanded`; после выбора `#services` меню закрывается, фокус переходит на `SECTION#services`.
+- В headless WebKit автопревью видео оставалось на паузе; это ограничение headless-политики/окружения, а не вывод о реальном Safari. Интерактив видео проверен в Chromium.
+
+## 5. Интерактив, доступность, fallback
+
+- **Пар:** в Chromium canvas 104×144 (390 px) / 224×132 (desktop); при движении пиксели меняются, после нажатия «Остановить анимацию» метка меняется на «Включить анимацию», класс `is-still` появляется, хеш кадра стабилен 450 мс; после возобновления снова меняется.
+- **Видео (Chromium):** превью лениво получает `src`, `readyState=4`, играет; ручная пауза/возобновление работают; диалог открывается, создаёт `<video controls>` с `massage-intro.mp4`, превью на паузе; после закрытия плеер удалён, `body.is-video-open` снят, превью возобновлено.
+- **Отзывы (1280):** `1–3 / 5` → после `next` `2–4 / 5`, `scrollLeft` 0 → 389; диалог открывает скриншот ТМ, zoom переключает `aria-pressed`, после закрытия изображение удалено.
+- **Reduced motion:** `matchMedia` true; canvas и кнопка паузы скрыты, `hasSteam=false`, `scroll-behavior=auto`, hero-анимаций 0, reveal-анимаций 0, превью не получает `src` и стоит на паузе.
+- **No-JS (Chromium/WebKit, 390):** h1 и 8 секций на месте, 3 строки прайса, 4 контактные ссылки, меню видимо, переключатели/карусель/пауза скрыты, переполнения нет.
+- **axe-core 4.14.1** (Chromium/WebKit × 390/1280): 0 violations, 44 passes в каждом прогоне. `color-contrast` (69–74 узла) и `label-content-name-mismatch` (3 узла) попали в `incomplete`, а не в violations: axe не может автоматически вычислить контраст на градиентах/фоновых изображениях — требуется ручная проверка при изменении фона.
+- **Pytest:** 8 passed, 1 предупреждение Starlette о `httpx` TestClient (запуск через `.venv` основного checkout; глобальный Python не содержит FastAPI). Ruff: `All checks passed`.
+
+## 6. Кадры и CPU (headless Chromium, 1440×900)
+
+- 3 секунды на hero с работающим Canvas-паром: 181 кадр, **60,31 fps**, средний интервал 16,58 мс, p95 16,8 мс, максимум 17,4 мс; кадров >33,4 мс — 0, >50 мс — 0.
+- CDP Performance за те же 3 с: TaskDuration +0,0267 с (≈0,9% времени), ScriptDuration +0,0155 с, RecalcStyleDuration +0,0016 с, LayoutDuration 0, JSHeapUsedSize +102 572 байта.
+- Это холостой hero на M4; показатели не описывают сцену с 3D, мобильные устройства и throttling. Для WebKit fps не измерялся.
+
+## 7. Чего baseline не покрывает
+
+- Полевые LCP/CLS/INP, реальные сети, реальные iOS/Android-устройства, нагрев и батарея.
+- Полный Lighthouse-прогон для WebKit/Firefox; Firefox в этом окружении не запустился (ошибка запуска браузера).
+- Автоматическая проверка контраста на градиентах (axe `incomplete`), скринридеры, голосовое управление.
+- Проверка 3D-сцены, которой на момент baseline не существует.
+
+## 8. Бюджеты для Warm Serenity 3D
+
+Бюджеты — цели для последующих задач; при первом же превышении зафиксировать причину в `PERFORMANCE.md`.
+
+| Метрика | Бюджет |
+|---|---|
+| Lighthouse Performance (mobile) | ≥ 85 |
+| Lighthouse Accessibility / SEO | 100 / 100 |
+| Lighthouse Best Practices | ≥ 95 |
+| LCP (mobile lab) | ≤ 2,5 с |
+| CLS | ≤ 0,01 (цель 0) |
+| TBT (mobile lab) | ≤ 200 мс |
+| Начальный JS до 3D-загрузки | ≤ 45 КБ gzip |
+| Ленивый 3D-чанк (Three.js + GSAP + код сцены) | ≤ 300 КБ gzip; декодеры — по требованию |
+| CSS (все стили главной) | ≤ 50 КБ gzip |
+| Шрифты главной | ≤ 70 КБ |
+| Стартовая передача до 3D | ≤ 300 КБ (как в baseline) |
+| Hero с 3D: MEDIUM | ≤ 600 КБ до взаимодействия, без видео |
+| Hero с 3D: HIGH | ≤ 900 КБ до взаимодействия, без видео |
+| Hero с 3D: ULTRA | ≤ 1,8 МБ до взаимодействия, без видео |
+| Модели hero | ≤ 3 МБ суммарно |
+| Текстуры hero | LOW ≤ 0,5 МБ; MEDIUM ≤ 1,5 МБ; HIGH ≤ 4 МБ; ULTRA ≤ 8 МБ |
+| FPS / frame time | desktop 60 fps (p95 ≤ 20 мс); mobile 50–60 fps (p95 ≤ 22 мс); LOW ≥ 30 fps (p95 ≤ 33 мс) |
+| Долгие кадры при скролле | 0 кадров > 50 мс на HIGH/ULTRA desktop; на LOW — минимизировать |
+| Память/GPU | нет устойчивого роста heap/контекстов после 10 циклов прокрутки и 5 минут работы |
+| WebGL-контексты | ровно 1 на страницу |
+| rAF-циклы 3D | ровно 1; остановлен при скрытой вкладке/паузе/вне вьюпорта |
+
+## 9. Методика последующих сравнений
+
+1. Собрать пакет из текущего коммита тем же `package_site.py`, проверить `check_site.py`.
+2. Запустить локальный HTTP-сервер на фиксированном порту; для Lighthouse использовать один и тот же Chrome/пресеты (mobile + desktop), холодный кэш, минимум 3 прогона и медиану; сохранять JSON/HTML.
+3. Playwright: те же 9 ширин и браузеры (Chromium/WebKit), hero + full-page скриншоты, console errors, overflow, resource summary, rAF-замер 3 с, CDP Performance, сценарии reduced motion/no-JS/WebGL-off/context-lost/pause/scroll up-down.
+4. Для 3D отдельно записывать: tier качества, число draw calls/треугольников, размеры загруженных ассетов, время инициализации, frame time p95, количество контекстов/rAF, потребление heap до/после dispose.
+5. Тяжёлые артефакты складывать в `~/Develop/archive/agent-runs/massage_site/<date>-<task>/baseline/`; в `PERFORMANCE.md` добавлять таблицу «до/после» с датой, коммитом, инструментами и условиями. Не смешивать локальные и полевые метрики.
+
+## 10. Артефакты baseline
+
+Тяжёлые артефакты SPA-000 (36 скриншотов, Lighthouse JSON/HTML, `browser.json`, `axe.json`, скрипт) сохранены вне публичного пакета:
+
+`~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-000/baseline/`
