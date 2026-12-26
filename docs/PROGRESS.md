@@ -1,6 +1,6 @@
 # Прогресс разработки
 
-Обновлено: 2026-12-26, SPA-000.
+Обновлено: 2026-12-26, SPA-001 завершена, SPA-002 в работе.
 
 ## Состояние
 
@@ -8,43 +8,32 @@
 - **Рабочий каталог:** `/Users/makhailya/.local/share/opencode/worktree/27276e/feature/warm-serenity-3d`.
 - **Исходный commit:** `dab9ace6fd8ae95a56f194304b71b9db4a1772e5` (`main` == `origin/main`).
 - **Production `main`:** не изменён, не запушен, не задеплоен.
-- **Коммит SPA-000:** HEAD ветки после завершения задачи; содержит только `docs/**` и `AGENTS.md`.
-- **Текущая задача:** SPA-000 завершена; SPA-001 не начата.
-- **Следующая задача:** SPA-001 — утверждение технической архитектуры.
+- **SPA-000:** `70c9f485c06e7cc894d6b3d6333cf7d9ca5a1398`.
+- **SPA-001:** завершена, отдельный локальный коммит документации.
+- **Текущая задача:** SPA-002 — Three.js foundation, Scene Lab, тесты и упаковка.
+- **Следующая задача:** SPA-003 — камера и освещение (после приёмки SPA-002).
 
 ## Завершено
 
 - **SPA-000:** аудит 30 пунктов, baseline (Lighthouse, Playwright Chromium/WebKit, axe, no-JS, reduced motion, pause, subpath), документация, `AGENTS.md`.
-- Baseline: Lighthouse mobile/desktop 100/100/100/100; LCP 1,50/0,46 с; CLS 0; TBT 0; Chromium 1440×900 — 60,3 fps; 0 ошибок консоли и 0 горизонтального переполнения на 320–1920 в Chromium и WebKit; pytest 8 passed.
-- Runtime-код, HTML, CSS, JS, зависимости и production не менялись.
+- **SPA-001:** утверждены D-015…D-021; D-002/D-003/D-004 заменены (GSAP не обязателен, scissor-мультисцена отложена, нативный ScrollController); D-005…D-010 актуализированы. Архитектура приведена к утверждённому стеку.
 
-## Известные проблемы и ограничения baseline
+## Ключевые утверждённые решения
 
-- Обратимой scroll-анимации нет: `[data-reveal]` одноразовый, `unobserve` после срабатывания.
-- Canvas-пар — 2D и не объёмный; 3D/Three.js отсутствуют.
-- Пауза есть только у пара и превью видео; общей паузы и `MotionController` нет.
-- `js/warm-serenity.js` — монолитный IIFE; 3D-код туда добавлять нельзя.
-- `check_site.py` не проверяет JS-импорты и CSS `url()`; новые файлы легко пропустить в allowlist.
-- Новые каталоги нужно добавлять в `package_site.py` и path-фильтр `pages.yml`.
-- Автотестов вёрстки/JS в репозитории нет; baseline-скрипт внешний.
-- `robots.txt` в project subpath отсутствует по архитектуре Pages; Yandex-верификации и аналитики нет.
-- Полевые метрики, реальные мобильные устройства, WebKit fps и Firefox не проверены.
-- В headless WebKit автопревью видео не запускалось автоматически (проверять на реальном Safari).
+- D-015: vanilla ES Modules + локальный Three.js 0.188.0 + WebGL2/GLSL; GSAP не обязателен; Node.js — только dev-инструмент.
+- D-016: один `WebGLRenderer` в `SceneHost`; первый canvas внутри Hero/Scene Lab; stage/scissor — при реальной необходимости.
+- D-017: нативный `ScrollController` с `progress 0..1` из позиции прокрутки; полная обратимость; ambient отдельно.
+- D-005: reduced motion/no-WebGL2/`saveData`/ошибка → STATIC без импорта Three.js.
+- D-018: Scene Lab и Debug HUD только в `dev/scene-lab/**`, не в production.
+- D-019: BFCache: `pagehide(persisted=true)` не уничтожает сцену, `pageshow` возобновляет.
+- D-020: Three.js 0.188.0 (MIT), официальные файлы локально.
 
-## Важные решения (кратко)
+## Известные проблемы и ограничения (на момент SPA-001)
 
-- D-001: GitHub Pages project subpath, существующий Python allowlist-пайплайн.
-- D-002 (proposed): vanilla ES Modules + локальные Three.js и GSAP/ScrollTrigger, без крупных фреймворков.
-- D-003 (proposed): один `WebGLRenderer`/`SceneHost` со scissor-stages.
-- D-004 (proposed): scroll-driven `progress 0..1` (`scrub: true`) и независимый ambient по `delta`.
-- D-005 (proposed): HTML-first; reduced motion/no-WebGL/ошибка ассета → STATIC fallback.
-- D-006 (proposed): QualityManager ULTRA…STATIC с адаптацией по frame time.
-- D-007 (proposed): один rAF, остановка вне вьюпорта/вкладки/на паузе.
-- D-008: контент, цены, контакты, отзывы и фото заморожены.
-- D-011: работа только в `feature/warm-serenity-3d`, без push/merge/deploy.
-
-Полные формулировки — в `DECISIONS.md`, архитектура — в `ARCHITECTURE.md`, baseline — в `PERFORMANCE.md`.
+- Обратимой scroll-анимации пока нет: `[data-reveal]` одноразовый; нативный `ScrollController` — SPA-010.
+- Canvas-пар в production — 2D; 3D к `index.html` пока не подключён (SPA-011).
+- Полевые метрики, реальные мобильные устройства, WebKit fps и Firefox не проверены в SPA-000.
 
 ## Следующий шаг
 
-SPA-001: утвердить D-002…D-010 и открытые вопросы раздела 4 `ARCHITECTURE.md`; после отдельного задания — SPA-002.
+SPA-002: реализовать `boot/app/config`, `core/{host,loop,quality,lifecycle}`, `world/demo-scene`, локальный Three.js, Scene Lab с Debug HUD, расширить упаковку/проверки и тесты, собрать артефакты и обновить документацию.

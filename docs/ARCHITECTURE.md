@@ -1,15 +1,16 @@
 # Архитектура Warm Serenity 3D
 
-Документ фиксирует две вещи: фактическую архитектуру сайта на коммите `dab9ace` и предлагаемую архитектуру 3D-подсистемы. Предложения помечены как **proposed** и утверждаются в SPA-001.
+Документ фиксирует фактическую архитектуру сайта на коммите `dab9ace` (раздел 2, аудит SPA-000) и утверждённую в SPA-001 архитектуру 3D-подсистемы (раздел 3). Отклонённые варианты из SPA-000 сохранены в `DECISIONS.md` со статусом `superseded`.
 
 ## 1. Инварианты
 
 - Публикация: только GitHub Pages, project subpath `https://makhailya.github.io/massage_site/`.
-- Стек: статические HTML/CSS/JS, ES Modules, Three.js, WebGL2, GLSL, GSAP/ScrollTrigger (локально), Python для сборки и проверок.
-- Нет backend, платных API, runtime CDN и обязательных внешних сервисов.
+- Стек: статические HTML/CSS/JS, ES Modules, локальный Three.js, WebGL2, GLSL, Python для сборки и проверок. GSAP на первом этапе не используется.
+- Нет backend, платных API, runtime CDN, обязательного Node.js runtime и крупных фреймворков.
 - Весь значимый контент и контакты остаются в HTML и работают без JS, WebGL и 3D.
 - Цены, контакты, отзывы, фото и факты о мастере не меняются и не выдумываются.
-- Один общий WebGL-контекст; отдельный renderer допустим только через новое решение в `DECISIONS.md`.
+- Один `WebGLRenderer`; отдельный контекст допустим только через новое решение в `DECISIONS.md`.
+- Dev-инструменты (Scene Lab, Debug HUD) не попадают в публичный пакет и не подключаются к production `index.html`.
 
 ## 2. Аудит текущего состояния (SPA-000)
 
@@ -41,7 +42,7 @@
 | 22 | Переходы: `massage/` — JS `location.replace` с сохранением query/hash + обычная ссылка; `repair/` при `--repair-url` заменяется статическим переходом с canonical и сохранением hash. Серверных 301 на Pages нет. | `massage/index.html`, `js/legacy-massage.js`, `scripts/package_site.py:79-111`, `DEPLOYMENT.md` |
 | 23 | Python-сборка: `package_site.py` копирует явный allowlist файлов, подменяет абсолютные URL, добавляет robots/переход ремонта; `check_site.py` проверяет ссылки, якоря, изображения, sitemap, canonical, OG, JSON-LD, robots, h1/title/alt/width/height. Минификации, хеширования и оптимизации ресурсов нет. | `scripts/package_site.py`, `scripts/check_site.py` |
 | 24 | Actions: `check-site.yml` — упаковка и проверки на push/PR; `pages.yml` — упаковка, проверка, upload/deploy только с `main`, path-фильтр по `css/**`, `js/**`, `assets/**`, `scripts/**`, `massage/**`, `repair/**` и корневым файлам. | `.github/workflows/check-site.yml`, `.github/workflows/pages.yml` |
-| 25 | Упаковка runtime: только явные списки `COMMON`, `MASSAGE`, `REPAIR`; новый файл без добавления в список не попадёт в артефакт. `check_site.py` не проверяет импорты внутри JS и `url()` внутри CSS. | `scripts/package_site.py:10-37,68-76`, `scripts/check_site.py:95-117` |
+| 25 | Упаковка runtime: только явные списки `COMMON`, `MASSAGE`, `REPAIR`; новый файл без добавления в список не попадёт в артефакт. `check_site.py` не проверял импорты внутри JS и `url()` внутри CSS (исправлено в SPA-002). | `scripts/package_site.py:10-37,68-76`, `scripts/check_site.py` |
 | 26 | Тесты: 8 pytest-тестов FastAPI (форма, валидация, rate limit, Telegram) — 8 passed, 1 warning. Автотестов вёрстки, JS и 3D в репозитории нет; baseline выполнен внешним Playwright-скриптом. | `tests/test_app.py`, `docs/PERFORMANCE.md` |
 | 27 | Производительность baseline: Lighthouse 13.8 local — mobile 100/100/100/100, LCP 1.5 с, CLS 0, TBT 0; desktop 100/100/100/100, LCP 0.5 с. 60.3 fps в headless Chromium на 1440×900. Детали и ограничения — в `PERFORMANCE.md`. | `docs/PERFORMANCE.md` |
 | 28 | Размеры: публичный пакет 4,5 МБ (40 файлов), из них видео 3,0 МБ + 0,2 МБ; главная после полной прокрутки ~533 КБ в Chromium (включая превью 200 КБ). Таблица ресурсов — в `PERFORMANCE.md`. | `docs/PERFORMANCE.md` |
@@ -52,176 +53,153 @@
 
 1. **Нет обратимой scroll-анимации.** Reveal одноразовый, камера/объекты не управляются прогрессом прокрутки. Это ключевой разрыв с целью SPA-010.
 2. **Монолитный IIFE.** Пауза, reduced motion, видимость и rAF живут внутри `warm-serenity.js`; 3D-контроллер должен получить явные контракты, иначе появятся дублирующиеся обработчики и rAF-циклы.
-3. **Упаковка по allowlist.** Любой новый `js/scene/**`, `js/vendor/**`, `assets/models/**`, `assets/textures/**` без правки `package_site.py` и `pages.yml` silently выпадет из публикации или не запустит deploy.
-4. **Неполная проверка зависимостей.** `check_site.py` не видит `import` в JS и `url()` в CSS; после SPA-002 нужна проверка графа ресурсов.
-5. **Нет frontend-тестов в репозитории.** Все проверки SPA-000 воспроизводимы только внешним скриптом; для 3D нужны воспроизводимые smoke-тесты (fallback, WebGL, вкладки, resize, quality).
-6. **Пар и превью — разные механизмы паузы.** Для 3D и будущих секций нужна единая модель `MotionController`; иначе кнопка «Остановить анимацию» перестанет быть правдивой.
-7. **`closedby="any"` и `details::details-content` — прогрессивные улучшения.** Нужен полифилл/fallback для старых браузеров (частично уже есть для dialog backdrop).
+3. **Упаковка по allowlist.** Любой новый `js/scene/**`, `js/vendor/**`, `assets/models/**`, `assets/textures/**` без явного включения в упаковку silently выпадет из публикации.
+4. **Неполная проверка зависимостей.** Исходный `check_site.py` не видел `import` в JS и `url()` в CSS; проверка расширена в SPA-002.
+5. **Нет frontend-тестов в репозитории.** Для 3D добавлены воспроизводимые Python- и Playwright smoke-тесты (SPA-002).
+6. **Пар и превью — разные механизмы паузы.** Для production-интеграции нужна единая модель паузы; контракт `setPaused` уже заложен в ядро.
+7. **`closedby="any"` и `details::details-content` — прогрессивные улучшения.** Нужен fallback для старых браузеров (частично уже есть для dialog backdrop).
 8. **Локальный HTTP и headless-замеры не равны полю.** Lighthouse и fps-метрики — ориентиры для сравнения, не обещание на реальных телефонах.
 
-## 3. Предлагаемая архитектура 3D-подсистемы (proposed)
+## 3. Утверждённая архитектура 3D-подсистемы (SPA-001)
 
 ### 3.1. Принципы
 
-- **Один renderer — один контекст.** `SceneHost` владеет единственным `WebGLRenderer`; сцены регистрируются как stage и рисуются через scissor/viewport в общем canvas. Отдельный renderer — только по ADR.
-- **Два независимых времени.** Scroll-driven прогресс `0..1` — чистая функция позиции прокрутки; ambient-время идёт по `delta` и никогда не откатывается назад при прокрутке вверх.
-- **HTML-first / progressive enhancement.** Без JS, WebGL, ассетов, при reduced motion и ошибке рендера остаётся статический fallback и весь контент.
-- **Ленивая загрузка.** Код Three.js/GSAP и тяжёлые ассеты не входят в критический путь первого экрана: feature gate → динамический `import()` → загрузка только нужного уровня качества.
-- **Явное владение ресурсами.** Каждый модуль регистрирует listeners/observers/GPU-объекты в `DisposableRegistry` и освобождает их в обратном порядке.
-- **Никаких пустых модулей.** Файл создаётся в задаче, где появляется его поведение; структура ниже — целевая.
+- **Один renderer.** `SceneHost` владеет единственным `WebGLRenderer` и его canvas. Первая реализация использует один canvas внутри сцены (Scene Lab; в SPA-011 — внутри Hero). Несколько stage-сцен и общий fixed canvas со scissor добавляются только при фактической необходимости (D-016).
+- **Нативный ScrollController.** Прогресс `progress ∈ [0,1]` вычисляется из фактической позиции прокрутки, полностью обратим; без scroll hijacking, сглаживания позиции и блокировки нативной прокрутки. GSAP не обязателен (D-017).
+- **Два независимых времени.** Scroll-driven прогресс — чистая функция позиции; ambient-время идёт только вперёд по `delta` из `FrameLoop` (D-004, D-007).
+- **HTML-first / STATIC.** Без JS, WebGL, при `prefers-reduced-motion`, `saveData`, ручной паузе до инициализации или ошибке остаётся статический fallback. Three.js не импортируется, renderer и WebGL-контекст не создаются (D-005).
+- **Ленивая загрузка.** HTML/CSS отображаются без ожидания Three.js. `boot.js` проверяет gate и только затем динамически импортирует `app.js`; canvas показывается после успешной отрисовки первого кадра. Полноэкранного блокирующего loader нет.
+- **Явное владение ресурсами.** Слушатели, observers, таймеры, geometry, materials, textures, render targets и renderer централизованно освобождаются через `DisposableRegistry` и `dispose()`; lifecycle учитывает visibility, pagehide/pageshow и BFCache (D-019).
+- **Dev-only инструменты.** Scene Lab и Debug HUD живут в `dev/scene-lab/**`, не входят в production-пакет, не подключаются к `index.html` и не доступны в публичной навигации (D-018).
+- **Комбинированные ассеты.** Приоритет: собственная процедурная геометрия → собственные материалы/шейдеры → собственные Blender-модели → проверенные CC0 → иные совместимые лицензии с документированием (D-009). В SPA-002 внешние художественные ассеты не используются.
 
-### 3.2. Целевая структура файлов
+### 3.2. Структура файлов
+
+Фактическая структура после SPA-002:
 
 ```text
 js/
-  warm-serenity.js              # существующий DOM/UI-контроллер; рефакторинг в SPA-011
-  legacy-massage.js             # без изменений
+  warm-serenity.js              # существующий DOM/UI-контроллер production; не изменяется до SPA-011
+  legacy-massage.js
   scene/
-    boot.js                     # feature gate + динамический import + fallback
-    app.js                      # SceneApp: оркестрация, init/dispose
+    boot.js                     # gate, динамический import, fallback, реакции на среду/BFCache
+    app.js                      # SceneApp: оркестрация, пауза, качество, visibility, lifecycle
+    config.js                   # версия Three.js, профили качества, лимиты, тайминги
     core/
-      quality.js                # QualityManager и профили ULTRA..STATIC
-      host.js                   # единый renderer, canvas, scissor-stages, context loss
-      loop.js                   # единственный rAF, visibility/intersection/pause
-      scroll.js                 # ScrollProgress на GSAP ScrollTrigger, scrub: true
-      input.js                  # нормализованный указатель, touch, ripple-события
-      assets.js                 # AssetLoader: GLB/текстуры/декодеры, abort, manifest
-      lifecycle.js              # реестр disposables
-    certificate.js              # SPA-015: stage трёхмерного сертификата
-    finale.js                   # SPA-017: stage финальной сцены записи
+      host.js                   # SceneHost: WebGLRenderer, canvas, resize, context lost/restored, stats
+      loop.js                   # FrameLoop: один rAF, delta clamp, start/stop/onFrame/dispose/renderOnce
+      quality.js                # QualityManager: профили, pixel budget, адаптация по frame time
+      lifecycle.js              # DisposableRegistry, addListener/addObserver, disposeObject3D
     world/
-      hero-scene.js             # сборка hero-сцены и scroll-таймлайна
-      camera.js                 # кинематографическая камера
-      lighting.js               # свет, окружение, тени
-      stones.js                 # горячие камни, влажность, капли
-      candle.js                 # свеча, воск, фитиль, пламя
-      water.js                  # вода, волны, отражения, круги
-      steam.js                  # объёмный пар
-      botanicals.js             # эвкалипт/растения
-      particles.js              # золотистые частицы, лучи
-      postfx.js                 # Bloom/tone mapping/vignette по качеству
-    shaders/
-      steam.glsl.js
-      water.glsl.js
-      flame.glsl.js
+      demo-scene.js             # технический прототип: 3 процедурные формы, свет, тени, ambient
   vendor/
-    three/                      # локальная сборка Three.js + нужные addons
-    gsap/                       # gsap + ScrollTrigger (если утверждены в SPA-001)
-assets/
-  models/                       # .glb, оптимизированные
-  textures/                     # .ktx2/.webp/.hdr (локальные)
-  env/                          # локальное окружение для PBR
+    three/
+      three.module.js           # Three.js 0.188.0 (MIT), официальная сборка npm
+      three.core.js
+      addons/controls/OrbitControls.js  # только для Scene Lab
+      LICENSE
+      README.md                 # версия, источник, sha256, правила обновления
+dev/
+  scene-lab/
+    index.html
+    lab.css
+    lab.js
+    debug-hud.js
+scripts/
+  package_site.py               # production allowlist; extra_files для будущих runtime-модулей
+  package_scene_lab.py          # dev-only preview: production + Scene Lab + scene/vendor
+  check_site.py                 # ссылки, JS imports, CSS url(), запрет dev-артефактов
 ```
 
-Вендоры и ассеты — только локально, с файлом лицензии рядом. Точные версии и лицензии фиксируются в `DECISIONS.md` при добавлении (SPA-002/010).
+Целевые модули последующих задач (создаются только вместе с реальным поведением):
 
-### 3.3. Ответственность модулей и контракты
-
-| Модуль | Ответственность | Контракт |
-|---|---|---|
-| `boot.js` | Проверить `prefers-reduced-motion`, WebGL2, наличие canvas и `saveData`; выбрать STATIC или динамически импортировать `app.js`; поймать любую ошибку и вернуть fallback. | `boot(options): Promise<SceneApp \| null>`; никогда не бросает наружу; идемпотентен. |
-| `app.js` | Создать `SceneApp`, собрать `HeroScene`, связать quality/scroll/input/loop, предоставить `pause()`, `resume()`, `dispose()`. | `SceneApp.init()`, `setPaused(boolean)`, `dispose()`; `dispose()` идемпотентен. |
-| `core/quality.js` | Стартовый tier по безопасным признакам устройства, адаптация по измеренному frame time, гистерезис, хранение выбора, профили. | `selectInitialTier(env)`, `adapt(sample)`, `QualityProfile` (см. 3.4). |
-| `core/host.js` | Один `WebGLRenderer`, canvas, pixel ratio, color space/tone mapping, shadow map, scissor-рендер активных stage, `webglcontextlost/restored`. | `createHost(canvas, profile)`, `registerStage(stage)`, `render(activeStages)`, `setQuality(profile)`, `dispose()`. |
-| `core/loop.js` | Единственный rAF; старт только если есть видимый активный stage, вкладка видима, нет паузы и tier ≠ STATIC; `dt` ограничен. | `start()`, `stop()`, `onFrame(fn)`; `fn({elapsed, delta, frame})`. |
-| `core/scroll.js` | Один `ScrollTrigger` на stage с `scrub: true`; прогресс `0..1` — фактическая позиция; refresh после шрифтов/изображений/resize; никакого scroll hijacking. | `attach({trigger, start, end, onProgress})`, `refresh()`, `dispose()`. |
-| `core/input.js` | Пассивные `pointermove/down/up/leave` на stage/hero; NDC, скорость, событие ripple; не вызывает `preventDefault`, не перекрывает кнопки. | `attach(element)`, `get state()`, `on(event, fn)`, `dispose()`. |
-| `core/assets.js` | Манифест, `GLTFLoader` + DRACO/Meshopt/KTX2 (локальные декодеры), текстуры, прогресс/ошибки, отмена, кэш промисов. | `load(key, {signal})`, `preload(keys, {signal})`, `dispose()`. |
-| `core/lifecycle.js` | Реестр функций освобождения; вызов в LIFO; защита от повторного dispose. | `add(fn)`, `dispose()`, `size`. |
-| `world/hero-scene.js` | Собрать системы hero, применить scroll-прогресс к камере/объектам, обновить ambient. | `init(ctx)`, `setProgress(p)`, `update({delta, elapsed, pointer})`, `resize`, `dispose`. |
-| `certificate.js`, `finale.js` | Будущие stage-сцены SPA-015/SPA-017, регистрируются в `SceneHost` и используют те же контракты/ассеты. | `init(ctx)`, `setProgress(p)`, `update(frame)`, `resize`, `dispose`. |
-| `world/camera.js` | Камера и ключевые кадры композиции; только чтение `progress`; без собственного rAF. | `init(ctx)`, `setProgress(p)`, `resize(viewport)`, `dispose()`. |
-| `world/lighting.js` | Тёплый ключевой свет, заполняющий свет, окружение PMREM, тени по профилю. | `init(ctx)`, `applyQuality(q)`, `update(frame)`, `dispose()`. |
-| `world/stones.js` | Базальтовые камни, микрорельеф, влажные зоны, капли, материалы. | `SceneSystem` (см. ниже). |
-| `world/candle.js` | Воск, фитиль, пламя (шейдер + свет), мерцание интенсивности. | `SceneSystem`; экспортирует `flameLight`. |
-| `world/water.js` | Процедурные волны, отражения по качеству, ripple-буфер из `input`. | `SceneSystem`; `pushRipple(event)`; `applyQuality`. |
-| `world/steam.js` | Многослойный/ray-marched процедурный пар, растворение, реакция на указатель. | `SceneSystem`; `applyQuality`. |
-| `world/botanicals.js` | Эвкалипт/листья, ветер в вершинном шейдере. | `SceneSystem`. |
-| `world/particles.js` | Золотистые частицы и световые лучи; количество по качеству. | `SceneSystem`. |
-| `world/postfx.js` | `EffectComposer`, Bloom, SMAA/vignette по профилю; единый output pass. | `init(ctx)`, `render(renderer, scene, camera)`, `applyQuality`, `resize`, `dispose()`. |
-
-Базовый контракт системы:
-
-```js
-// ctx: { renderer, scene, camera, quality, assets, lifecycle, input }
-// frame: { elapsed, delta, progress, pointer }
-{
-  id: 'water',
-  async init(ctx) {},
-  resize(viewport, quality) {},
-  applyQuality(quality) {},
-  update(frame) {},
-  dispose() {}
-}
+```text
+js/scene/core/scroll.js         # SPA-010: нативный ScrollController
+js/scene/core/input.js          # SPA-009: указатель/touch
+js/scene/core/assets.js         # SPA-004+: манифест и загрузка GLB/текстур
+js/scene/world/{hero-scene,camera,lighting,stones,candle,water,steam,botanicals,particles,postfx}.js
+js/scene/shaders/{steam,water,flame}.glsl.js
+js/scene/{certificate,finale}.js
+assets/{models,textures,env}/   # только локальные лицензированные ресурсы
 ```
 
-Правила: системы не создают свои rAF/ScrollTrigger/глобальные слушатели; всё регистрируют через `ctx.lifecycle`; `dispose()` освобождает geometry/material/texture/render target; ошибка одной системы не должна ломать остальные и переводит сцену в fallback, если без неё композиция неполна.
+### 3.3. Контракты ядра (SPA-002)
 
-### 3.4. Quality Manager
+| Модуль | Ответственность и публичный контракт |
+|---|---|
+| `boot.js` | `bootScene({ container, paused?, manualTier?, onError? }) → SceneBoot`. Проверяет container → reduced motion → paused → saveData → WebGL2 (временный probe-контекст сразу освобождается через `WEBGL_lose_context`, постоянный контекст не создаётся). При успехе делает `import('./app.js')`. `SceneBoot`: `ready: Promise<SceneApp\|null>`, `setPaused(bool)`, `setQuality(tier\|null)`, `refresh()`, `subscribe(fn)`, `getState()`, `dispose()`. `ready` не отклоняется: ошибка даёт `status:'error'`, `reason:'init-failed'` и fallback. |
+| `core/host.js` | `new SceneHost({ container, quality, lifecycle, onResize, onContextLost, onContextRestored })`. Создаёт canvas (`aria-hidden`, скрыт до `reveal()`), `WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance', stencil:false })`, `outputColorSpace = SRGBColorSpace`, `toneMapping = ACESFilmicToneMapping`, shadow map, pixel ratio по QualityManager. Владеет `ResizeObserver`/resize fallback, context lost/restored, `render(scene,camera)`, `reveal()`, `getInfo()`, `getRenderStats()`, `getPixelRatio()`, `dispose()`. |
+| `core/loop.js` | `new FrameLoop({ maxDelta=0.05 })`. `start()`, `stop()`, `onFrame(fn) → unsubscribe`, `renderOnce()`, `getState()`, `dispose()`. Один rAF; повторный `start()` идемпотентен; `stop()` отменяет запрос; `delta` ограничен; при `visibilitychange` скрытая вкладка не планирует кадры, возврат сбрасывает таймер; `renderOnce()` отдаёт `delta:0` без сдвига ambient-времени. |
+| `core/quality.js` | `selectInitialTier(env)`, `computeRenderPixelRatio(profile,width,height,dpr)`, `QualityManager`. Профили ULTRA/HIGH/MEDIUM/LOW/STATIC; учёт viewport, DPR, WebGL2, `hardwareConcurrency`, `deviceMemory`; pixel budget; метрики frame time с warm-up, p95, окном и cooldown; ручной tier отключает авто-адаптацию; auto только понижает tier (безопасное понижение). |
+| `core/lifecycle.js` | `DisposableRegistry`: `add(fn)`, `addListener(target,type,fn,opts)`, `addObserver(observer)`, `dispose()` в LIFO; повторный `dispose()` безопасен. `disposeObject3D(root)` освобождает geometry/material/textures; `safeDispose` изолирует ошибку одного cleanup. |
+| `world/demo-scene.js` | `createDemoScene({ renderer, scene, camera, quality, lifecycle? })` → `{ scene, camera, update(frame), applyQuality(profile), setWireframe(bool), reset(), getStats(), dispose() }`. Три асимметричные процедурные формы (две матовые, одна глянцевая), матовая поверхность, тёплый ключевой/заполняющий/акцентный свет, мягкие тени, медленная ambient-анимация. |
+| `app.js` | `createSceneApp({ container, manualTier?, onStateChange? }) → SceneApp`. Создаёт QualityManager, registry, host, loop, demo-сцену; наблюдает `IntersectionObserver` за container; первый кадр рендерится до `reveal()`; `setPaused`, `setSuspended`, `setVisible`, `setQuality`, `setWireframe`, `requestRender`, `subscribe`, `getSnapshot`, `dispose`. |
 
-Стартовый tier — консервативная оценка (WebGL2, размер экрана, DPR, `hardwareConcurrency`, `deviceMemory` при наличии), затем адаптация по реальному frame time. User-Agent не является единственным критерием.
+Инварианты ядра:
+
+- Каждый подсистемный модуль не создаёт собственный постоянный rAF/ScrollController; все кадры приходят из `FrameLoop`.
+- `SceneApp` запускает цикл только если: сцена видима (`IntersectionObserver`), вкладка видима (`visibilityState`), нет ручной паузы, нет BFCache-suspend, контекст не потерян, приложение не disposed.
+- При `IntersectionObserver` вне вьюпорта цикл остановлен; при возврате `FrameLoop` сбрасывает таймер, `delta` первого кадра = 0.
+- При ручной паузе цикл остановлен, canvas остаётся с последним кадром. `requestRender()`/`renderOnce()` позволяет обновить статическое состояние (resize, wireframe, quality), не сдвигая ambient-время.
+- При `pagehide` с `persisted=true` приложение не уничтожается: цикл останавливается, состояние и контекст сохраняются; `pageshow` с `persisted=true` возобновляет работу без скачка времени. При `pagehide` с `persisted=false` или `dispose()` выполняется полное освобождение.
+- `webglcontextlost`: `preventDefault()`, цикл стопается, рендер запрещён. `webglcontextrestored`: Three.js восстанавливает GL-состояние, приложение запрашивает один кадр и возобновляет цикл; ошибка восстановления → `dispose()` и fallback. После окончательного `dispose()` восстановление невозможно.
+- `dispose()` идемпотентен; после него `start()`/`render()` не запускают цикл и не трогают контекст.
+
+### 3.4. QualityManager и пиксельный бюджет
+
+Стартовый tier выбирается консервативно по признакам устройства и viewport (без User-Agent): WebGL2, размер viewport, DPR, `hardwareConcurrency`, `deviceMemory`, площадь drawing buffer. Авто-адаптация измеряет интервалы rAF (CPU/display pacing, не GPU-таймер), ждёт warm-up, считает p95 в окне, понижает tier после двух плохих окон подряд и не чаще cooldown. Ручной выбор в Scene Lab отключает авто-адаптацию до возврата «Авто».
 
 | Параметр | ULTRA | HIGH | MEDIUM | LOW | STATIC |
-|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---|
 | DPR cap | 2.0 | 1.75 | 1.5 | 1.25 | — |
-| Частицы | 1200 | 700 | 350 | 120 | 0 |
-| Тени | 2048, soft | 1024, soft | 512 / blob | off / blob | нет |
-| Отражения | 1024 RT + refraction | 512 RT | 256 / env | env only | нет |
-| Текстуры | до 2048 | до 1024–2048 | до 1024 | 512 | fallback |
-| Шейдеры | полные, ray-march | полные | упрощённые | минимальные | нет |
-| Вода | FFT/много волн + ripple | Gerstner + ripple | 2–3 волны | normal-map анимация | статичное фото |
-| Пар | 3 слоя, много шагов | 3 слоя | 2 слоя | 1 слой / billboard | нет |
-| Postprocessing | Bloom + SMAA + vignette | Bloom + SMAA | Bloom low | выкл. | нет |
-| Целевой FPS | 60 desktop | 60 desktop | 50–60 mobile | 30 mobile | — |
+| Pixel budget (drawing buffer) | 4 200 000 | 3 200 000 | 2 200 000 | 1 400 000 | — |
+| Сегменты процедурных форм (demo) | 64 | 48 | 36 | 24 | — |
+| Тени | PCF, 2048 | PCF, 1024 | PCF, 1024 | Basic, 512 | нет |
+| `geometries` demo | 4 | 4 | 4 | 4 | 0 |
+| WebGL | да | да | да | да | нет |
 
-Адаптация: окно измерения 2–3 с после прогрева; при устойчивом падении ниже цели — шаг вниз (например, p95 frame time > 1.5× бюджета два окна подряд); повышение — только после длительного запаса и с кулдауном; результат хранится в `sessionStorage`/`localStorage` с версией. `prefers-reduced-motion`, отсутствие WebGL2, ошибка критического ассета или `saveData` → STATIC.
+Формула фактического pixel ratio: `min(devicePixelRatio, profile.dprCap, sqrt(profile.maxPixels / max(1, cssWidth * cssHeight)))`. На больших CSS-viewport эффективный DPR может быть меньше 1 — это сознательная плата за соблюдение площади буфера. Примеры расчёта при `devicePixelRatio=2`: 1440×900 ULTRA → 1.80 (буфер 2592×1620 = 4 199 040 px), HIGH → 1.75 (3 969 000 px); 1920×1080 ULTRA → 1.42 (3 201 539 px), HIGH → 1.24 (3 112 243 px); 390×844 ULTRA → 2.0 (1 316 640 px), MEDIUM → 1.5 (740 610 px). Реальные размеры буфера доступны в Debug HUD и `getSnapshot().host`.
 
-### 3.5. Движение и прокрутка
+### 3.5. ScrollController (проектируется; код — SPA-010)
 
-- **Scroll-driven:** `ScrollTrigger` с `scrub: true` (без лага и без `ScrollSmoother`/Lenis), `invalidateOnRefresh: true`, без pin/snap. Прогресс секции вычисляется из фактической позиции; камера и объекты — чистые функции `progress ∈ [0,1]`. Прокрутка вверх возвращает предыдущее состояние.
-- **Ambient:** `delta` из `FrameLoop`; пар, пламя, вода, частицы и растения продолжают движение в своём направлении независимо от знака прокрутки.
-- **Нативная прокрутка:** trackpad, touch, клавиатура, якоря, `scrollRestoration` не перехватываются. `scroll-padding-top` сохраняется.
-- **Resize/refresh:** `ResizeObserver` + `document.fonts.ready` + `load` + `ScrollTrigger.refresh()`; при смене ширины — пересчёт viewport и качества без дублирования слушателей.
-- **Пауза:** глобальный `MotionController` (в `loop.js`/UI) останавливает rAF и CSS/3D ambient, не блокирует нативный скролл. При скрытии вкладки цикл остановлен; при возврате `dt` сброшен.
+- Модуль `js/scene/core/scroll.js` читает фактическую позицию прокрутки (пассивный `scroll` + один общий кадр/`ResizeObserver`, без `preventDefault`).
+- Для элемента-секции: `raw = clamp((scrollY + viewportH * anchor - triggerTop) / (triggerHeight - viewportH * (1 - anchor)), 0, 1)`; `progress` — чистая функция `scrollY`, поэтому возврат к той же прокрутке даёт то же состояние.
+- `setProgress(progress)` применяет к камере/объектам детерминированно; ambient-параметры (`elapsed`) не являются функцией `progress`.
+- После `load`, `document.fonts.ready`, resize и изменения контента прогресс пересчитывается. `scrollRestoration`, якоря, клавиатура, trackpad/touch не перехватываются.
+- GSAP/ScrollTrigger может быть рассмотрен позднее отдельным ADR, если сценарии усложнятся; архитектура не зависит от него.
 
 ### 3.6. Порядок инициализации
 
-1. HTML/CSS отдают контент и fallback-постер без участия 3D.
-2. `warm-serenity.js` (`defer`) поднимает меню, отзывы, диалоги, reduced-motion.
-3. `boot.js` после `load`/`requestIdleCallback` проверяет gate; при STATIC Three.js не импортируется.
-4. `QualityManager` выбирает стартовый профиль.
-5. `Host` создаёт renderer, вешает context-loss, настраивает canvas.
-6. `AssetLoader` грузит критические ассеты hero под текущий профиль; ошибка → `dispose()` и fallback.
-7. `HeroScene.init`: камера → свет/окружение → вода → камни → свеча → пар → растения → частицы → postfx.
-8. `ScrollController`, `InputController`, `MotionController`; `ScrollTrigger.refresh()` после шрифтов/изображений.
-9. `renderer.compileAsync(scene, camera)` (если доступно), первый кадр, снятие fallback-класса.
-10. `FrameLoop.start()` только при видимой сцене и отсутствии паузы.
+1. HTML/CSS показывают fallback и контент; production `index.html` в SPA-002 Three.js не подключает.
+2. `bootScene` проверяет gate до любого импорта Three.js.
+3. Динамический `import('./app.js')`; после импорта gate проверяется повторно (защита от гонок).
+4. `QualityManager` выбирает стартовый/ручной tier.
+5. `SceneHost` создаёт renderer/canvas, настраивает цвет, tonemapping, shadow map, pixel ratio и listeners.
+6. `DemoScene` создаёт процедурную геометрию, материалы, свет, тени.
+7. `FrameLoop` и `IntersectionObserver` создаются, но цикл ещё не запущен.
+8. Синхронный первый кадр → при успехе `host.reveal()` показывает canvas, состояние `ready`, затем цикл запускается при видимой сцене/вкладке и отсутствии паузы.
+9. Любая ошибка на шагах 3–8 → cleanup, `status:'error'`, fallback, без необработанного исключения.
 
-### 3.7. Порядок освобождения
+### 3.7. Порядок освобождения и BFCache
 
-1. Остановить `FrameLoop`, отменить rAF/таймеры/`AbortController`.
-2. Отвязать `ScrollTrigger`, `IntersectionObserver`, `ResizeObserver`, `visibilitychange`, pointer/resize-слушатели.
-3. Освободить postfx/composer и render targets.
-4. Вызвать `dispose()` систем в обратном порядке; освободить geometry/material/texture/GLTF-ресурсы.
-5. `scene.clear()`, `renderer.renderLists.dispose()`, `renderer.dispose()`, `forceContextLoss()`, снять слушатели canvas.
-6. Убрать/скрыть canvas, вернуть fallback-класс; `dispose()` можно вызывать повторно.
+1. `dispose()` помечает приложение disposed, останавливает `FrameLoop`, отменяет rAF.
+2. `DisposableRegistry.dispose()` в LIFO: listeners (`visibilitychange`, `pagehide`, `pageshow`, media/connection, pointer-события Scene Lab) и observers (`IntersectionObserver`, `ResizeObserver`).
+3. `DemoScene.dispose()`: убрать объекты из сцены, освободить geometry/material/textures/shadow map.
+4. `SceneHost.dispose()`: `renderer.renderLists.dispose()`, `renderer.dispose()`, `forceContextLoss()`, удалить созданный canvas и вернуть fallback.
+5. `FrameLoop.dispose()`: отменить rAF, очистить подписчиков; повторные вызовы безопасны.
+6. `pagehide(persisted=true)` → `setSuspended(true)` (без dispose); `pageshow(persisted=true)` → `setSuspended(false)` и возобновление. `pagehide(persisted=false)` → полный `dispose()`.
 
-Context lost: `preventDefault()`, остановить цикл, пометить состояние, не вызывать GL до восстановления; на `webglcontextrestored` — пересоздать GPU-ресурсы и один раз перезапустить; при неудаче — fallback. При `pagehide`/уходе со страницы — `dispose()`.
+### 3.8. Интеграция и сборка
 
-### 3.8. Интеграция с существующим кодом и сборкой
+- **SPA-002:** production `index.html` не изменяется; `js/scene/**`, `js/vendor/**`, `dev/**` не входят в публичный пакет. `package_site.py` сохраняет allowlist и получает `extra_files` для явного подключения будущих runtime-модулей; `check_site.py` проверяет статические/динамические импорты JS, CSS `url()`, отсутствие dev-артефактов; `package_scene_lab.py` собирает отдельный dev-превью.
+- **SPA-011:** 3D-canvas монтируется в `.hero` поверх статического `picture`, ниже текста/кнопок; `aria-hidden="true"`, `pointer-events:none`; fallback-изображения сохраняются; `warm-serenity.js` не разрастается 3D-кодом; существующая ручная пауза связывается с `SceneApp.setPaused`.
+- **Будущие сцены:** второй stage и общий canvas/scissor — только по ADR D-016 после появления реальной необходимости; лёгкие эффекты карточек/портрета/отзывов могут оставаться DOM/CSS 3D.
+- **Workflow:** `pages.yml` уже отслеживает `js/**`, `assets/**`, `css/**`; добавление `dev/**` в paths не требуется и запрещено (dev не публикуется). `check-site.yml` продолжает проверять production-пакет.
 
-- `index.html`: 3D-canvas монтируется в `.hero` (или в общий слой `SceneHost`) поверх статического `picture`, ниже текста/кнопок; у canvas `aria-hidden="true"`, `pointer-events: none`; кнопки и ссылки остаются в DOM выше.
-- `js/warm-serenity.js`: не разрастается 3D-кодом. В SPA-011 его `paused`, reduced-motion и visibility связываются с `MotionController`; Canvas-пар заменяется/отключается после подтверждения 3D-пара.
-- `scripts/package_site.py`: добавить новые файлы в allowlist (или вынести манифест), сохранить подмену URL и работу subpath.
-- `scripts/check_site.py`: расширить проверку на JS-импорты, CSS `url()`, манифест ассетов; проверять, что fallback-ресурсы не удалены.
-- `.github/workflows/pages.yml`: добавить новые каталоги (`js/scene/**`, `js/vendor/**`, `assets/models/**`, `assets/textures/**`, `assets/env/**`) в `paths`.
-- `scripts/` (Python): подготовка/оптимизация моделей и текстур — отдельные offline-скрипты, не runtime.
-- `tests/`: pytest для упаковки/проверок; воспроизводимые Playwright smoke-тесты для 3D/fallback — в SPA-019 (или раньше как минимальный smoke в SPA-002).
+## 4. Открытые вопросы после SPA-001
 
-## 4. Открытые архитектурные вопросы для SPA-001
-
-1. Утвердить GSAP + ScrollTrigger (лицензия GSAP Standard, бесплатная, но не OSI) или заменить самописным `ScrollProgress`; рекомендуется GSAP ScrollTrigger из-за требований задания и зрелости refresh/scrub.
-2. Утвердить один общий canvas `SceneHost` с fixed-слоем и scissor для нескольких 3D-секций либо отдельный canvas в каждой секции при одном renderer.
-3. Утвердить политику reduced motion: полный STATIC (рекомендуется) или один статичный WebGL-кадр без движения.
-4. Утвердить источник 3D-ассетов: полностью процедурные модели/текстуры или Blender/CC0-модели с фиксацией лицензий; кто принимает визуальный результат.
-5. Утвердить бюджет на ассеты и момент первой загрузки 3D (после `load` или после первого простоя), а также необходимость отдельного качества для будущих сцен.
+1. **SPA-010 ScrollController:** утвердить конкретную формулу anchor/start/end и поведение на мобильных при смене адресной строки; GSAP остаётся опциональным.
+2. **SPA-004+ ассеты:** источник и лицензии конкретных моделей/текстур, ответственный за визуальную приёмку; до этого используется процедурная геометрия.
+3. **SPA-011 интеграция:** как существующая кнопка `Остановить анимацию` (пар) и пауза превью видео будут связаны с общей паузой; нужна ли отдельная кнопка паузы 3D.
+4. **Бюджет загрузки:** Three.js 0.188.0 в официальной сборке занимает ~2,1 МБ raw / ~433 КБ gzip (`three.module.js` + `three.core.js`); момент и условия динамической загрузки на production нужно подтвердить в SPA-011.
+5. **Публикация:** решение о merge/deploy в `main` остаётся за владельцем.
