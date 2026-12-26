@@ -10,7 +10,7 @@
 - **Production `main`:** не изменён, не запушен, не задеплоен.
 - **SPA-000:** `70c9f485c06e7cc894d6b3d6333cf7d9ca5a1398`.
 - **SPA-001:** `7fb54ef47a1587c52d1503cedc69e57125068adc`.
-- **SPA-002:** завершена локальным коммитом (см. `git log -1`); production-пакет по-прежнему без 3D.
+- **SPA-002:** `53fa46a9739b39b650c0c9ab338c6ed835b0d75b` (`feat: SPA-002 Three.js foundation, Scene Lab and packaging checks`); production-пакет по-прежнему без 3D.
 - **Следующая задача:** SPA-003 — камера и освещение.
 
 ## Завершено
