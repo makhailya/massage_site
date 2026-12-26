@@ -1,11 +1,11 @@
-/** SceneApp: orchestrates quality, host, demo world, loop, visibility and lifecycle. */
+/** SceneApp: orchestrates quality, host, hero world, loop, visibility and lifecycle. */
 import * as THREE from '../vendor/three/three.module.js';
-import { CAMERA, PROFILES, isRenderTier } from './config.js';
+import { CAMERA, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
 import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
 import { FrameLoop } from './core/loop.js';
 import { QualityManager } from './core/quality.js';
 import { SceneHost } from './core/host.js';
-import { createDemoScene } from './world/demo-scene.js';
+import { createHeroScene, sanitizeLighting, sanitizeMaterial } from './world/hero-scene.js';
 
 function readEnvironment(container) {
   const width = Math.max(1, Math.round(container.clientWidth || container.getBoundingClientRect().width || 1));
@@ -22,7 +22,16 @@ function readEnvironment(container) {
   };
 }
 
-export function createSceneApp({ container, manualTier = null, onStateChange = null, tuning = null } = {}) {
+export function createSceneApp({
+  container,
+  manualTier = null,
+  onStateChange = null,
+  tuning = null,
+  composition = 'zen-stack',
+  cameraMode = 'CINEMATIC',
+  lighting = null,
+  material = null,
+} = {}) {
   if (!container) throw new Error('SceneApp requires a container');
 
   const lifecycle = new DisposableRegistry();
@@ -49,9 +58,6 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
   const state = { status: 'initializing', reason: null, error: null };
 
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
-  camera.position.set(...CAMERA.position);
-  camera.lookAt(...CAMERA.target);
-
   const scene = new THREE.Scene();
 
   function snapshot() {
@@ -60,6 +66,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     const loopState = loop ? loop.getState() : null;
     const qualityStats = quality.stats;
     const rawFps = qualityStats.avgMs > 0 ? 1000 / qualityStats.avgMs : 0;
+    const world = hero ? hero.getStats() : null;
     return {
       status: state.status === 'error' ? 'error' : disposed ? 'disposed' : state.status,
       reason: state.reason,
@@ -85,7 +92,13 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
       },
       host: hostStats,
       info,
-      demo: demo ? demo.getStats() : null,
+      world,
+      demo: world,
+      composition: world ? world.composition : composition,
+      cameraMode: world ? world.camera.mode : cameraMode,
+      lighting: world ? world.lighting : null,
+      material: world ? world.material : null,
+      toneMapping: world ? world.toneMapping : null,
       pixelBudget: isRenderTier(quality.tier) ? PROFILES[quality.tier].maxPixels : 0,
     };
   }
@@ -128,10 +141,11 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
   function updateCameraAspect(size = null) {
     const resolved = size || (host ? host.getSize() : { width: 1, height: 1 });
     const aspect = resolved.width / Math.max(1, resolved.height);
-    if (camera.aspect !== aspect) {
+    if (Math.abs(camera.aspect - aspect) > 1e-6) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
+    if (hero) hero.onResize(resolved.width, resolved.height);
   }
 
   function onFrame(frame) {
@@ -145,7 +159,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
           console.warn('[scene] frame task failed', error);
         }
       }
-      demo.update(frame);
+      hero.update(frame);
       host.render(scene, camera);
       if (frame.rawDelta > 0) {
         const event = quality.recordFrame(frame.rawDelta * 1000);
@@ -158,8 +172,9 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
 
   function applyTierChange(event) {
     const profile = PROFILES[event.to];
-    demo.applyQuality(profile);
+    hero.applyQuality(profile);
     host.applyQuality(profile);
+    hero.applyLighting(hero.getLighting());
     updateCameraAspect();
     notify();
   }
@@ -167,8 +182,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
   function requestRender() {
     if (disposed || contextLost || contextRestoreFailed || !loop || state.status !== 'ready') return false;
     if (loop.running) return true; // the active loop will draw the next frame anyway
-    const frame = loop.renderOnce();
-    void frame;
+    loop.renderOnce();
     return true;
   }
 
@@ -192,7 +206,8 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     try {
       const profile = quality.profile;
       host.applyQuality(profile);
-      demo.applyQuality(profile);
+      hero.applyQuality(profile);
+      hero.applyLighting(hero.getLighting());
       updateCameraAspect();
       loop.renderOnce();
       state.status = 'ready';
@@ -210,7 +225,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
   let bootstrapped = false;
   let host;
   let loop;
-  let demo;
+  let hero;
 
   function init() {
     if (bootstrapped) return;
@@ -228,11 +243,21 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
 
     if (env.reducedMotion) throw new Error('Reduced motion enabled');
 
-    demo = createDemoScene({ renderer: host.renderer, scene, camera, quality });
+    hero = createHeroScene({
+      renderer: host.renderer,
+      scene,
+      camera,
+      quality,
+      composition: isComposition(composition) ? composition : 'zen-stack',
+      cameraMode: isCameraMode(cameraMode) ? cameraMode : 'CINEMATIC',
+      lighting: lighting || {},
+      material: material || {},
+    });
     // Apply the starting profile (DPR/pixel budget/shadows/shadow-map size) before the first frame.
     const initialProfile = quality.profile;
-    demo.applyQuality(initialProfile);
+    hero.applyQuality(initialProfile);
     host.applyQuality(initialProfile);
+    hero.applyLighting(hero.getLighting());
     updateCameraAspect();
 
     loop.onFrame(onFrame);
@@ -295,10 +320,10 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     if (loop) loop.stop();
     listeners.clear();
     frameTasks.clear();
-    safeDispose(() => demo?.dispose());
+    safeDispose(() => hero?.dispose());
     safeDispose(() => host?.dispose());
     safeDispose(() => loop?.dispose());
-    demo = null;
+    hero = null;
     host = null;
     loop = null;
     bootstrapped = false;
@@ -308,11 +333,11 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
   try {
     init();
   } catch (error) {
-    safeDispose(() => demo?.dispose());
+    safeDispose(() => hero?.dispose());
     safeDispose(() => host?.dispose());
     safeDispose(() => loop?.dispose());
     lifecycle.dispose();
-    demo = null;
+    hero = null;
     host = null;
     loop = null;
     disposed = true;
@@ -320,6 +345,19 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     state.reason = 'init-failed';
     state.error = error;
     throw error;
+  }
+
+  function getPreset() {
+    const world = hero ? hero.getStats() : null;
+    return {
+      version: 1,
+      tier: quality.manual ? quality.manualTier : 'AUTO',
+      composition: world ? world.composition : composition,
+      cameraMode: world ? world.camera.mode : cameraMode,
+      lighting: world ? world.lighting : sanitizeLighting({}),
+      material: world ? world.material : sanitizeMaterial({}),
+      wireframe,
+    };
   }
 
   return {
@@ -332,6 +370,9 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     get loop() {
       return loop;
     },
+    get world() {
+      return hero;
+    },
     get domElement() {
       return host ? host.canvas : null;
     },
@@ -340,6 +381,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     },
     subscribe,
     getSnapshot: snapshot,
+    getPreset,
     setPaused(value) {
       if (disposed) return;
       manuallyPaused = Boolean(value);
@@ -363,8 +405,9 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
       const changed = quality.setManualTier(tier);
       if (changed) {
         const profile = quality.profile;
-        demo.applyQuality(profile);
+        hero.applyQuality(profile);
         host.applyQuality(profile);
+        hero.applyLighting(hero.getLighting());
         updateCameraAspect();
         notify();
         requestRender();
@@ -377,7 +420,67 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     setWireframe(enabled) {
       if (disposed) return;
       wireframe = Boolean(enabled);
-      demo.setWireframe(wireframe);
+      hero.setWireframe(wireframe);
+      notify();
+      requestRender();
+    },
+    setComposition(name, options = {}) {
+      if (disposed || !isComposition(name)) return false;
+      hero.setComposition(name, options);
+      notify();
+      requestRender();
+      return true;
+    },
+    setCameraMode(mode, options = {}) {
+      if (disposed || !isCameraMode(mode)) return false;
+      hero.setCameraMode(mode, options);
+      notify();
+      requestRender();
+      return true;
+    },
+    setCameraProgress(value) {
+      if (disposed) return 0;
+      const result = hero.setCameraProgress(value);
+      notify();
+      requestRender();
+      return result;
+    },
+    applyLighting(next = {}) {
+      if (disposed) return null;
+      const result = hero.applyLighting(next);
+      notify();
+      requestRender();
+      return result;
+    },
+    applyMaterial(next = {}) {
+      if (disposed) return null;
+      const result = hero.applyMaterial(next);
+      notify();
+      requestRender();
+      return result;
+    },
+    applyPreset(preset = {}) {
+      if (disposed || !preset || typeof preset !== 'object') return false;
+      if (preset.tier !== undefined) {
+        this.setManualTier(preset.tier === 'AUTO' || !preset.tier ? null : preset.tier);
+      }
+      if (isComposition(preset.composition)) hero.setComposition(preset.composition, { immediate: true });
+      if (preset.lighting) hero.applyLighting(preset.lighting);
+      if (preset.material) hero.applyMaterial(preset.material);
+      if (isCameraMode(preset.cameraMode)) hero.setCameraMode(preset.cameraMode, { immediate: true });
+      if (preset.wireframe !== undefined) {
+        wireframe = Boolean(preset.wireframe);
+        hero.setWireframe(wireframe);
+      }
+      notify();
+      requestRender();
+      return true;
+    },
+    resetAll() {
+      if (disposed) return;
+      hero.resetAll();
+      wireframe = false;
+      hero.setWireframe(false);
       notify();
       requestRender();
     },
@@ -389,9 +492,7 @@ export function createSceneApp({ container, manualTier = null, onStateChange = n
     },
     resetCamera() {
       if (disposed) return;
-      camera.position.set(...CAMERA.position);
-      camera.lookAt(...CAMERA.target);
-      camera.updateMatrixWorld();
+      hero.resetCamera();
       notify();
       requestRender();
     },

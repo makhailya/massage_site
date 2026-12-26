@@ -429,3 +429,131 @@ kbd {
     transition: none !important;
   }
 }
+
+/* SPA-003/004 controls: lighting, material, camera and composition sections. */
+.panel {
+  max-height: calc(100dvh - 2.5rem);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0.75rem;
+}
+
+.panel__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.row {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.row .field {
+  margin-top: 0;
+}
+
+.group {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.group__title {
+  margin: 0 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.range {
+  display: grid;
+  grid-template-columns: 6.6rem 1fr 2.4rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.range input[type="range"] {
+  width: 100%;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.range input[type="color"] {
+  width: 100%;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  min-height: 1.75rem;
+  font-size: 0.76rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.group input:disabled,
+.check input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.panel__footer {
+  flex-wrap: wrap;
+  gap: 0.2rem 0.35rem;
+  justify-content: flex-start;
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+
+.panel__footer .link-btn {
+  min-height: 2rem;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    max-height: 46dvh;
+  }
+
+  .panel__scroll {
+    max-height: none;
+  }
+
+  .range {
+    grid-template-columns: 6.2rem 1fr 2.2rem;
+  }
+
+  .panel__footer .link-btn {
+    min-height: 2.5rem;
+  }
+}

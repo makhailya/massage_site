@@ -27,33 +27,140 @@
         <span class="brand">Warm Serenity <span class="brand__accent">Scene Lab</span></span>
         <span class="status" id="status" data-status="idle" role="status" aria-live="polite">Загрузка…</span>
       </header>
-      <div class="panel__grid">
-        <button type="button" class="control" id="btn-auto-rotate" aria-pressed="true">
-          <span class="control__dot" aria-hidden="true"></span>Авто-вращение
-        </button>
-        <button type="button" class="control" id="btn-pause" aria-pressed="false">
-          <span class="control__dot" aria-hidden="true"></span>Пауза
-        </button>
-        <button type="button" class="control" id="btn-wireframe" aria-pressed="false">
-          <span class="control__dot" aria-hidden="true"></span>Wireframe
-        </button>
-        <button type="button" class="control" id="btn-reset">Сброс камеры</button>
+
+      <div class="panel__scroll">
+        <div class="panel__grid">
+          <button type="button" class="control" id="btn-pause" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Пауза
+          </button>
+          <button type="button" class="control" id="btn-wireframe" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Wireframe
+          </button>
+          <button type="button" class="control" id="btn-auto-rotate" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Orbit-вращение
+          </button>
+          <button type="button" class="control" id="btn-reset">Сброс камеры</button>
+        </div>
+
+        <div class="row">
+          <label class="field" for="quality">
+            <span class="field__label">Качество</span>
+            <select id="quality" class="select">
+              <option value="">Авто</option>
+              <option value="ULTRA">ULTRA</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </label>
+          <label class="field" for="composition">
+            <span class="field__label">Композиция</span>
+            <select id="composition" class="select">
+              <option value="zen-stack">Zen Stack</option>
+              <option value="natural-spa">Natural SPA</option>
+              <option value="editorial-hero">Editorial Hero</option>
+            </select>
+          </label>
+          <label class="field" for="camera-mode">
+            <span class="field__label">Камера</span>
+            <select id="camera-mode" class="select">
+              <option value="CINEMATIC">Cinematic</option>
+              <option value="ORBIT">Orbit</option>
+              <option value="DETAIL">Detail</option>
+              <option value="TOP">Top</option>
+              <option value="SIDE">Side</option>
+              <option value="MOBILE">Mobile</option>
+            </select>
+          </label>
+        </div>
+
+        <section class="group" aria-labelledby="legend-lighting">
+          <h2 class="group__title" id="legend-lighting">Lighting</h2>
+          <div class="range">
+            <label for="light-key">Key</label>
+            <input id="light-key" type="range" min="0" max="3" step="0.05" value="1" data-light="key">
+            <output for="light-key" data-out="light-key">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-fill">Fill</label>
+            <input id="light-fill" type="range" min="0" max="3" step="0.05" value="1" data-light="fill">
+            <output for="light-fill" data-out="light-fill">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-rim">Rim</label>
+            <input id="light-rim" type="range" min="0" max="3" step="0.05" value="1" data-light="rim">
+            <output for="light-rim" data-out="light-rim">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-env">Env intensity</label>
+            <input id="light-env" type="range" min="0" max="3" step="0.05" value="1" data-light="environment">
+            <output for="light-env" data-out="light-env">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-exposure">Exposure</label>
+            <input id="light-exposure" type="range" min="0.4" max="2.2" step="0.01" value="1.05" data-light="exposure">
+            <output for="light-exposure" data-out="light-exposure">1.05</output>
+          </div>
+          <div class="row">
+            <label class="field" for="tone-mapping">
+              <span class="field__label">Tone mapping</span>
+              <select id="tone-mapping" class="select">
+                <option value="ACES">ACES Filmic</option>
+                <option value="AGX">AgX</option>
+                <option value="NEUTRAL">Neutral</option>
+              </select>
+            </label>
+          </div>
+          <label class="check" for="light-shadows">
+            <input id="light-shadows" type="checkbox" checked data-light="shadows">
+            <span>Тени (key light)</span>
+          </label>
+        </section>
+
+        <section class="group" aria-labelledby="legend-material">
+          <h2 class="group__title" id="legend-material">Material</h2>
+          <div class="range range--color">
+            <label for="mat-color">Basalt color</label>
+            <input id="mat-color" type="color" value="#242424" data-mat="basaltColor">
+            <output for="mat-color" data-out="mat-color">#242424</output>
+          </div>
+          <div class="range">
+            <label for="mat-roughness">Roughness (сухой)</label>
+            <input id="mat-roughness" type="range" min="0.2" max="0.85" step="0.01" value="0.5" data-mat="roughness">
+            <output for="mat-roughness" data-out="mat-roughness">0.50</output>
+          </div>
+          <div class="range">
+            <label for="mat-wetness">Wetness</label>
+            <input id="mat-wetness" type="range" min="0" max="1" step="0.01" value="0.55" data-mat="wetness">
+            <output for="mat-wetness" data-out="mat-wetness">0.55</output>
+          </div>
+          <div class="range">
+            <label for="mat-relief">Micro relief</label>
+            <input id="mat-relief" type="range" min="0" max="1.5" step="0.01" value="0.55" data-mat="relief">
+            <output for="mat-relief" data-out="mat-relief">0.55</output>
+          </div>
+          <div class="range">
+            <label for="mat-mineral">Mineral noise</label>
+            <input id="mat-mineral" type="range" min="0" max="1" step="0.01" value="0.5" data-mat="mineral">
+            <output for="mat-mineral" data-out="mat-mineral">0.50</output>
+          </div>
+          <label class="check" for="mat-droplets">
+            <input id="mat-droplets" type="checkbox" checked data-mat="droplets">
+            <span>Капли воды (InstancedMesh)</span>
+          </label>
+        </section>
       </div>
-      <label class="field" for="quality">
-        <span class="field__label">Качество</span>
-        <select id="quality" class="select">
-          <option value="">Авто</option>
-          <option value="ULTRA">ULTRA</option>
-          <option value="HIGH">HIGH</option>
-          <option value="MEDIUM">MEDIUM</option>
-          <option value="LOW">LOW</option>
-        </select>
-      </label>
+
       <div class="panel__footer">
+        <button type="button" class="link-btn" id="btn-reset-all">Сброс настроек</button>
+        <button type="button" class="link-btn" id="btn-export">Экспорт JSON</button>
+        <label class="link-btn" for="import-file">Импорт JSON</label>
+        <input id="import-file" class="visually-hidden" type="file" accept="application/json,.json">
+        <button type="button" class="link-btn" id="btn-copy">Копировать</button>
         <button type="button" class="link-btn" id="btn-debug" aria-pressed="false">Debug HUD</button>
         <button type="button" class="link-btn" id="btn-clean">Без интерфейса</button>
       </div>
-      <p class="hint">Мышь или палец — вращение, колесо или pinch — масштаб. Esc — выйти из режима без интерфейса.</p>
+      <p class="hint" id="lab-message" role="status" aria-live="polite">Мышь или палец — вращение в режиме Orbit, колесо или pinch — масштаб. Esc — выйти из режима без интерфейса.</p>
     </aside>
 
     <section class="hud" id="hud" aria-label="Debug HUD" hidden></section>

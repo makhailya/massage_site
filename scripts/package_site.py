@@ -44,7 +44,9 @@ SCENE_RUNTIME = (
     "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
     "js/scene/core/lifecycle.js", "js/scene/core/loop.js",
     "js/scene/core/quality.js", "js/scene/core/host.js",
-    "js/scene/world/demo-scene.js",
+    "js/scene/world/materials.js", "js/scene/world/lighting.js",
+    "js/scene/world/camera.js", "js/scene/world/stones.js",
+    "js/scene/world/hero-scene.js",
     "js/vendor/three/three.module.js", "js/vendor/three/three.core.js",
     "js/vendor/three/LICENSE", "js/vendor/three/README.md",
 )

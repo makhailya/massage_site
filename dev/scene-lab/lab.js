@@ -1,26 +1,93 @@
 /** Scene Lab controller (dev-only). Not part of the production package. */
 import { bootScene } from '../../js/scene/boot.js';
-import { CAMERA, HUD, isRenderTier } from '../../js/scene/config.js';
+import {
+  CAMERA_MODES,
+  COMPOSITIONS,
+  HUD,
+  LIGHTING_DEFAULTS,
+  MATERIAL_DEFAULTS,
+  TONE_MAPPINGS,
+  isCameraMode,
+  isComposition,
+  isRenderTier,
+} from '../../js/scene/config.js';
 import { createDebugHud } from './debug-hud.js';
 
 const params = new URLSearchParams(window.location.search);
 const stage = document.getElementById('scene');
-const panel = document.getElementById('panel');
 const lab = document.getElementById('lab');
 const statusEl = document.getElementById('status');
 const fallbackEl = document.getElementById('fallback');
 const hudEl = document.getElementById('hud');
+const messageEl = document.getElementById('lab-message');
 const btnAutoRotate = document.getElementById('btn-auto-rotate');
 const btnPause = document.getElementById('btn-pause');
 const btnWireframe = document.getElementById('btn-wireframe');
 const btnReset = document.getElementById('btn-reset');
+const btnResetAll = document.getElementById('btn-reset-all');
+const btnExport = document.getElementById('btn-export');
+const btnCopy = document.getElementById('btn-copy');
 const btnDebug = document.getElementById('btn-debug');
 const btnClean = document.getElementById('btn-clean');
 const btnExitClean = document.getElementById('btn-exit-clean');
 const qualitySelect = document.getElementById('quality');
+const compositionSelect = document.getElementById('composition');
+const cameraSelect = document.getElementById('camera-mode');
+const toneSelect = document.getElementById('tone-mapping');
+const importInput = document.getElementById('import-file');
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+function numberParam(name, fallback) {
+  if (!params.has(name)) return fallback;
+  const value = Number(params.get(name));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function boolParam(name, fallback) {
+  if (!params.has(name)) return fallback;
+  const raw = (params.get(name) || '').toLowerCase();
+  return !(raw === '0' || raw === 'false' || raw === 'off');
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function initialLighting() {
+  const tone = (params.get('tone') || params.get('toneMapping') || LIGHTING_DEFAULTS.toneMapping).toUpperCase();
+  return {
+    key: clamp(numberParam('key', LIGHTING_DEFAULTS.key), 0, 3),
+    fill: clamp(numberParam('fill', LIGHTING_DEFAULTS.fill), 0, 3),
+    rim: clamp(numberParam('rim', LIGHTING_DEFAULTS.rim), 0, 3),
+    environment: clamp(numberParam('env', LIGHTING_DEFAULTS.environment), 0, 3),
+    exposure: clamp(numberParam('exposure', LIGHTING_DEFAULTS.exposure), 0.4, 2.2),
+    toneMapping: TONE_MAPPINGS.includes(tone) ? tone : LIGHTING_DEFAULTS.toneMapping,
+    shadows: boolParam('shadows', LIGHTING_DEFAULTS.shadows),
+  };
+}
+
+function initialMaterial() {
+  const colorRaw = (params.get('color') || MATERIAL_DEFAULTS.basaltColor).toLowerCase();
+  return {
+    basaltColor: HEX_COLOR.test(colorRaw) ? colorRaw : MATERIAL_DEFAULTS.basaltColor,
+    roughness: clamp(numberParam('roughness', MATERIAL_DEFAULTS.roughness), 0.2, 0.85),
+    wetness: clamp(numberParam('wetness', MATERIAL_DEFAULTS.wetness), 0, 1),
+    relief: clamp(numberParam('relief', MATERIAL_DEFAULTS.relief), 0, 1.5),
+    mineral: clamp(numberParam('mineral', MATERIAL_DEFAULTS.mineral), 0, 1),
+    droplets: boolParam('droplets', MATERIAL_DEFAULTS.droplets),
+  };
+}
 
 const initialQualityRaw = (params.get('quality') || '').toUpperCase();
-let autoRotate = params.get('rotate') !== '0';
+const initialCompositionRaw = (params.get('composition') || 'zen-stack').toLowerCase();
+const initialCameraRaw = (params.get('camera') || params.get('cameraMode') || 'CINEMATIC').toUpperCase();
+
+let initialLightingSettings = initialLighting();
+let initialMaterialSettings = initialMaterial();
+let initialComposition = isComposition(initialCompositionRaw) ? initialCompositionRaw : 'zen-stack';
+let initialCameraMode = isCameraMode(initialCameraRaw) ? initialCameraRaw : 'CINEMATIC';
+let autoRotate = boolParam('rotate', true);
 let clean = params.has('clean');
 let debugVisible = params.has('debug') && !clean;
 const pendingWireframe = params.get('wireframe') === '1';
@@ -31,11 +98,17 @@ let pendingControlsApp = null;
 let controlsToken = 0;
 let frameTaskOff = null;
 let updatingControls = false;
+let pendingCameraMode = null;
+let disposedLab = false;
 
 const boot = bootScene({
   container: stage,
   paused: params.get('paused') === '1',
   manualTier: isRenderTier(initialQualityRaw) ? initialQualityRaw : null,
+  composition: initialComposition,
+  cameraMode: initialCameraMode,
+  lighting: initialLightingSettings,
+  material: initialMaterialSettings,
 });
 
 const hud = createDebugHud({
@@ -43,6 +116,55 @@ const hud = createDebugHud({
   getState: () => boot.getState(),
   refreshMs: HUD.refreshMs,
 });
+
+function setMessage(text) {
+  if (messageEl) messageEl.textContent = text;
+}
+
+function formatValue(key, value) {
+  if (key === 'basaltColor') return value;
+  return Number(value).toFixed(2);
+}
+
+function syncUiFromWorld() {
+  const snap = boot.getState();
+  const app = boot.app;
+  const world = app && snap.world ? snap.world : null;
+  const lighting = world ? world.lighting : initialLightingSettings;
+  const material = world ? world.material : initialMaterialSettings;
+  const composition = world ? world.composition : initialComposition;
+  const cameraMode = world ? world.camera.mode : initialCameraMode;
+
+  for (const input of document.querySelectorAll('[data-light]')) {
+    const key = input.dataset.light;
+    if (key === 'shadows') input.checked = Boolean(lighting.shadows);
+    else if (input.tagName === 'INPUT') {
+      input.value = String(lighting[key]);
+      const out = document.querySelector(`[data-out="light-${key === 'environment' ? 'env' : key}"]`);
+      if (out) out.textContent = formatValue(key, lighting[key]);
+    }
+  }
+  toneSelect.value = lighting.toneMapping;
+
+  for (const input of document.querySelectorAll('[data-mat]')) {
+    const key = input.dataset.mat;
+    if (key === 'droplets') input.checked = Boolean(material.droplets);
+    else if (input.tagName === 'INPUT') {
+      input.value = key === 'basaltColor' ? material.basaltColor : String(material[key]);
+      const out = document.querySelector(`[data-out="mat-${key === 'basaltColor' ? 'color' : key}"]`);
+      if (out) out.textContent = formatValue(key, material[key]);
+    }
+  }
+
+  compositionSelect.value = composition;
+  cameraSelect.value = cameraMode;
+  btnAutoRotate.setAttribute('aria-pressed', String(autoRotate));
+  btnAutoRotate.disabled = !world || cameraMode !== 'ORBIT';
+  if (controls) {
+    controls.autoRotate = autoRotate && cameraMode === 'ORBIT';
+    controls.enabled = cameraMode === 'ORBIT';
+  }
+}
 
 function teardownControls() {
   controlsToken += 1;
@@ -59,20 +181,18 @@ function teardownControls() {
 }
 
 function onControlsChange() {
-  if (updatingControls) return;
   const app = boot.app;
-  if (app && boot.getState().paused && !app.loop?.running) app.requestRender();
+  if (!app || !controls) return;
+  const rig = app.world?.cameraRig;
+  if (rig) rig.setOrbitTarget(controls.target);
+  if (!updatingControls && boot.getState().paused && !app.loop?.running) app.requestRender();
 }
 
-function fitCamera(app) {
-  // Narrow portrait viewports need more distance so the whole composition fits.
-  const aspect = app.camera.aspect || 1;
-  const factor = Math.max(1, 0.7 / aspect);
-  const target = [CAMERA.target[0], CAMERA.target[1], CAMERA.target[2]];
-  const position = CAMERA.position.map((value, index) => target[index] + (value - target[index]) * factor);
-  app.camera.position.set(...position);
-  app.camera.updateMatrixWorld();
-  return { position, maxDistance: Math.max(12, 9.6 * factor * 1.3) };
+function onControlsStart() {
+  // Any manual orbit drag switches the camera manager into ORBIT mode.
+  if (boot.getState().cameraMode === 'ORBIT') return;
+  pendingCameraMode = 'ORBIT';
+  boot.setCameraMode('ORBIT');
 }
 
 function ensureControls(app) {
@@ -83,24 +203,28 @@ function ensureControls(app) {
   // Loaded lazily so STATIC/reduced-motion pages never request Three.js or OrbitControls.
   import('../../js/vendor/three/addons/controls/OrbitControls.js')
     .then(({ OrbitControls }) => {
-      if (token !== controlsToken || !app || app.disposed || boot.app !== app) return;
-      const fit = fitCamera(app);
+      if (token !== controlsToken || disposedLab || !app || app.disposed || boot.app !== app) return;
+      const world = app.world;
+      const state = world?.cameraRig.getState();
+      const target = state?.target || world?.stones.frame.center.toArray() || [0, 0.55, 0];
       controls = new OrbitControls(app.camera, app.domElement);
-      controls.target.set(...CAMERA.target);
+      controls.target.set(target[0], target[1], target[2]);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.enablePan = false;
-      controls.minDistance = 3.2;
-      controls.maxDistance = fit.maxDistance;
+      controls.minDistance = 1.8;
+      controls.maxDistance = 22;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.autoRotate = autoRotate;
       controls.autoRotateSpeed = 0.65;
+      controls.enabled = boot.getState().cameraMode === 'ORBIT';
       controls.addEventListener('change', onControlsChange);
+      controls.addEventListener('start', onControlsStart);
       controls.update(0);
       controlsApp = app;
       pendingControlsApp = null;
       frameTaskOff = app.addFrameTask((frame) => {
-        if (!controls) return;
+        if (!controls || !controls.enabled) return;
         updatingControls = true;
         try {
           controls.update(frame.delta);
@@ -160,6 +284,9 @@ function renderState(snap) {
   stage.dataset.reason = snap.reason || '';
   stage.dataset.tier = snap.tier || '';
   stage.dataset.contextLost = String(Boolean(snap.contextLost));
+  stage.dataset.composition = snap.composition || '';
+  stage.dataset.camera = snap.cameraMode || '';
+  stage.dataset.tone = snap.toneMapping || '';
   statusEl.dataset.status = snap.status;
   statusEl.textContent = snap.status === 'ready' && snap.contextLost ? 'Контекст потерян' : STATUS_LABELS[snap.status] || snap.status;
 
@@ -169,14 +296,22 @@ function renderState(snap) {
   btnPause.disabled = !(app || snap.reason === 'paused-before-init');
   btnPause.setAttribute('aria-pressed', String(snap.paused));
   btnPause.lastChild.textContent = snap.paused ? 'Продолжить' : 'Пауза';
-  btnAutoRotate.disabled = !active;
-  btnAutoRotate.setAttribute('aria-pressed', String(autoRotate));
   btnWireframe.disabled = !active;
   btnWireframe.setAttribute('aria-pressed', String(Boolean(snap.wireframe)));
   btnReset.disabled = !active;
+  btnResetAll.disabled = !active;
+  btnExport.disabled = !active;
+  btnCopy.disabled = !active;
+  importInput.disabled = !active;
   qualitySelect.disabled = snap.status === 'error';
   qualitySelect.value = snap.auto ? '' : snap.manualTier || '';
+  compositionSelect.disabled = !active;
+  cameraSelect.disabled = !active;
+  toneSelect.disabled = !active;
+  for (const input of document.querySelectorAll('[data-light], [data-mat]')) input.disabled = !active;
   btnDebug.disabled = !active && snap.status !== 'static';
+
+  if (active) syncUiFromWorld();
 
   if (!app && snap.reason && (snap.status === 'static' || snap.status === 'error')) {
     fallbackEl.hidden = false;
@@ -189,12 +324,53 @@ function renderState(snap) {
 
 boot.subscribe(renderState);
 
+// --- Composition and camera -------------------------------------------------
+
+compositionSelect.addEventListener('change', () => {
+  const name = compositionSelect.value;
+  if (!isComposition(name)) return;
+  const app = boot.app;
+  if (!app) return;
+  if (boot.getState().cameraMode === 'ORBIT') {
+    // Leave orbit so the camera can smoothly reframe the new composition.
+    boot.setCameraMode('CINEMATIC');
+    cameraSelect.value = 'CINEMATIC';
+  }
+  boot.setComposition(name);
+  boot.requestRender();
+});
+
+cameraSelect.addEventListener('change', () => {
+  const mode = cameraSelect.value;
+  if (!isCameraMode(mode)) return;
+  const app = boot.app;
+  if (!app) return;
+  if (mode === 'ORBIT') {
+    const state = app.world?.cameraRig.getState();
+    const target = state?.target || [0, 0.55, 0];
+    if (controls) {
+      controls.target.set(target[0], target[1], target[2]);
+      controls.enabled = true;
+      controls.autoRotate = autoRotate;
+      controls.update(0);
+      app.world?.cameraRig.setOrbitTarget(controls.target);
+      controls.saveState();
+    }
+  } else if (controls) {
+    controls.enabled = false;
+  }
+  boot.setCameraMode(mode);
+  boot.requestRender();
+});
+
 btnAutoRotate.addEventListener('click', () => {
   autoRotate = !autoRotate;
-  if (controls) {
+  if (boot.getState().cameraMode !== 'ORBIT' && autoRotate) {
+    cameraSelect.value = 'ORBIT';
+    cameraSelect.dispatchEvent(new Event('change'));
+  } else if (controls) {
     controls.autoRotate = autoRotate;
     if (!autoRotate) {
-      // Flush damping inertia immediately so the camera stops with the toggle.
       const damping = controls.enableDamping;
       controls.enableDamping = false;
       controls.update(0);
@@ -210,21 +386,110 @@ btnPause.addEventListener('click', () => {
 });
 
 btnWireframe.addEventListener('click', () => {
-  boot.setWireframe(!boot.getState().wireframe);
+  const next = !boot.getState().wireframe;
+  boot.setWireframe(next);
+  boot.requestRender();
 });
 
 function resetCamera() {
   const app = boot.app;
   if (!app) return;
-  app.resetCamera();
   if (controls) {
-    fitCamera(app);
-    controls.target.set(...CAMERA.target);
-    controls.update(0);
+    controls.enabled = false;
+    controls.autoRotate = false;
   }
+  cameraSelect.value = 'CINEMATIC';
+  boot.setCameraMode('CINEMATIC', { immediate: true });
+  app.resetCamera();
   boot.requestRender();
 }
 btnReset.addEventListener('click', resetCamera);
+
+btnResetAll.addEventListener('click', () => {
+  const app = boot.app;
+  if (!app) return;
+  boot.setQuality(null);
+  app.resetAll();
+  initialLightingSettings = initialLighting();
+  initialMaterialSettings = initialMaterial();
+  initialComposition = 'zen-stack';
+  initialCameraMode = 'CINEMATIC';
+  autoRotate = false;
+  if (controls) {
+    controls.enabled = false;
+    controls.autoRotate = false;
+  }
+  setMessage('Настройки сброшены к значениям по умолчанию.');
+  syncUiFromWorld();
+  boot.requestRender();
+});
+
+// --- Lighting and material controls ----------------------------------------
+
+let lightingBatch = 0;
+let materialBatch = 0;
+
+function scheduleLighting() {
+  if (lightingBatch) return;
+  lightingBatch = requestAnimationFrame(() => {
+    lightingBatch = 0;
+    const app = boot.app;
+    if (!app) return;
+    const next = {};
+    for (const input of document.querySelectorAll('[data-light]')) {
+      const key = input.dataset.light;
+      next[key] = key === 'shadows' ? input.checked : Number(input.value);
+    }
+    next.toneMapping = toneSelect.value;
+    app.applyLighting(next);
+    syncUiFromWorld();
+  });
+}
+
+toneSelect.addEventListener('change', () => {
+  const app = boot.app;
+  if (!app) return;
+  app.applyLighting({ toneMapping: toneSelect.value });
+  syncUiFromWorld();
+});
+
+for (const input of document.querySelectorAll('[data-light]')) {
+  input.addEventListener('input', () => {
+    const key = input.dataset.light;
+    const out = document.querySelector(`[data-out="light-${key === 'environment' ? 'env' : key}"]`);
+    if (out && input.type === 'range') out.textContent = formatValue(key, Number(input.value));
+    scheduleLighting();
+  });
+  input.addEventListener('change', () => scheduleLighting());
+}
+
+function scheduleMaterial() {
+  if (materialBatch) return;
+  materialBatch = requestAnimationFrame(() => {
+    materialBatch = 0;
+    const app = boot.app;
+    if (!app) return;
+    const next = {};
+    for (const input of document.querySelectorAll('[data-mat]')) {
+      const key = input.dataset.mat;
+      next[key] = key === 'droplets' ? input.checked : key === 'basaltColor' ? input.value : Number(input.value);
+    }
+    app.applyMaterial(next);
+    syncUiFromWorld();
+  });
+}
+
+for (const input of document.querySelectorAll('[data-mat]')) {
+  input.addEventListener('input', () => {
+    const key = input.dataset.mat;
+    const out = document.querySelector(`[data-out="mat-${key === 'basaltColor' ? 'color' : key}"]`);
+    if (out) out.textContent = input.type === 'range' ? formatValue(key, Number(input.value)) : input.value;
+    scheduleMaterial();
+  });
+  input.addEventListener('change', () => scheduleMaterial());
+}
+
+// --- Quality, HUD, presets, clean mode --------------------------------------
 
 qualitySelect.addEventListener('change', () => {
   const value = qualitySelect.value;
@@ -244,6 +509,106 @@ function setClean(value) {
 btnClean.addEventListener('click', () => setClean(true));
 btnExitClean.addEventListener('click', () => setClean(false));
 
+function readPreset() {
+  const app = boot.app;
+  if (!app) return null;
+  return app.getPreset();
+}
+
+function exportPreset() {
+  const preset = readPreset();
+  if (!preset) return null;
+  try {
+    const blob = new Blob([`${JSON.stringify(preset, null, 2)}\n`], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `warm-serenity-${preset.composition}-${preset.lighting.toneMapping.toLowerCase()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage(`Пресет экспортирован: ${link.download}`);
+  } catch (error) {
+    console.warn('[scene-lab] export failed', error);
+    setMessage('Не удалось экспортировать пресет.');
+  }
+  return preset;
+}
+
+function applyPresetObject(preset) {
+  const app = boot.app;
+  if (!app || !preset || typeof preset !== 'object') return false;
+  const ok = app.applyPreset(preset);
+  if (ok) {
+    if (preset.composition) initialComposition = preset.composition;
+    if (preset.lighting) initialLightingSettings = { ...initialLightingSettings, ...preset.lighting };
+    if (preset.material) initialMaterialSettings = { ...initialMaterialSettings, ...preset.material };
+    if (preset.cameraMode) initialCameraMode = preset.cameraMode;
+    syncUiFromWorld();
+    boot.requestRender();
+  }
+  return ok;
+}
+
+async function importPresetText(text) {
+  try {
+    const parsed = JSON.parse(text);
+    const ok = applyPresetObject(parsed);
+    setMessage(ok ? 'Пресет импортирован.' : 'Пресет не применён: сцена недоступна.');
+    return ok;
+  } catch (error) {
+    setMessage('Ошибка импорта: файл не является корректным JSON-пресетом.');
+    return false;
+  }
+}
+
+async function copyPreset() {
+  const preset = readPreset();
+  if (!preset) return false;
+  const text = JSON.stringify(preset, null, 2);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      setMessage('JSON-конфигурация скопирована в буфер обмена.');
+      return true;
+    }
+  } catch {
+    /* fall through to legacy copy */
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    setMessage(ok ? 'JSON-конфигурация скопирована в буфер обмена.' : 'Копирование недоступно в этом браузере.');
+    return ok;
+  } catch {
+    setMessage('Копирование недоступно в этом браузере.');
+    return false;
+  }
+}
+
+btnExport.addEventListener('click', exportPreset);
+btnCopy.addEventListener('click', copyPreset);
+importInput.addEventListener('change', async () => {
+  const file = importInput.files && importInput.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    await importPresetText(text);
+  } catch {
+    setMessage('Не удалось прочитать файл пресета.');
+  } finally {
+    importInput.value = '';
+  }
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && clean) {
     event.preventDefault();
@@ -252,7 +617,11 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('pagehide', (event) => {
-  if (!event.persisted) teardownControls();
+  if (!event.persisted) {
+    disposedLab = true;
+    teardownControls();
+    hud.dispose();
+  }
 });
 
 applyCleanMode();
@@ -266,12 +635,33 @@ if (pendingWireframe) {
 window.__sceneLab = {
   boot,
   hud,
+  params,
   getState: () => boot.getState(),
+  getPreset: readPreset,
+  exportPreset,
+  importPresetText,
+  applyPreset: applyPresetObject,
+  copyPreset,
+  setClean,
+  resetCamera,
+  setComposition: (name) => {
+    compositionSelect.value = name;
+    compositionSelect.dispatchEvent(new Event('change'));
+  },
+  setCameraMode: (mode) => {
+    cameraSelect.value = mode;
+    cameraSelect.dispatchEvent(new Event('change'));
+  },
+  ready: boot.ready,
+  refresh: () => boot.refresh(),
   get controls() {
     return controls;
   },
-  setClean,
-  resetCamera,
-  ready: boot.ready,
-  refresh: () => boot.refresh(),
 };
+
+// Re-export for tests that inspect available modes without importing config directly.
+export const LAB_OPTIONS = Object.freeze({
+  cameraModes: [...CAMERA_MODES],
+  compositions: [...COMPOSITIONS],
+  toneMappings: [...TONE_MAPPINGS],
+});

@@ -33,7 +33,7 @@ export function probeWebGL2() {
   }
 }
 
-export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null } = {}) {
+export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null, composition = 'zen-stack', cameraMode = 'CINEMATIC', lighting = null, material = null } = {}) {
   const registry = new DisposableRegistry();
   const listeners = new Set();
   let disposed = false;
@@ -79,6 +79,12 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
       info: appSnap ? appSnap.info : null,
       metrics: appSnap ? appSnap.metrics : null,
       demo: appSnap ? appSnap.demo : null,
+      world: appSnap ? appSnap.world : null,
+      composition: appSnap ? appSnap.composition : composition,
+      cameraMode: appSnap ? appSnap.cameraMode : cameraMode,
+      lighting: appSnap ? appSnap.lighting : null,
+      material: appSnap ? appSnap.material : null,
+      toneMapping: appSnap ? appSnap.toneMapping : null,
       loop: appSnap ? appSnap.loop : null,
       contextLost: appSnap ? appSnap.contextLost : false,
       suspended: appSnap ? appSnap.suspended : false,
@@ -220,6 +226,10 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
           manualTier: manual,
           onStateChange: onAppState,
           tuning: tuning || undefined,
+          composition,
+          cameraMode,
+          lighting,
+          material,
         });
         // Guard against dispose / gate change / newer generation while creating.
         if (disposed || token !== generation) {
@@ -311,6 +321,11 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     return app.requestRender();
   }
 
+  function forward(method, ...args) {
+    if (!app || typeof app[method] !== 'function') return false;
+    return app[method](...args);
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -368,6 +383,13 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     setManualTier,
     setWireframe,
     requestRender,
+    setComposition: (name, options) => forward('setComposition', name, options),
+    setCameraMode: (mode, options) => forward('setCameraMode', mode, options),
+    setCameraProgress: (value) => forward('setCameraProgress', value),
+    applyLighting: (settings) => forward('applyLighting', settings),
+    applyMaterial: (settings) => forward('applyMaterial', settings),
+    applyPreset: (preset) => forward('applyPreset', preset),
+    resetAll: () => forward('resetAll'),
     dispose,
     get app() {
       return app;

@@ -47,9 +47,12 @@ test('initializes one real WebGL2 renderer, draws the first frame and reveals th
     assert.equal(state.host.drawingBufferHeight, Math.floor(state.host.cssHeight * state.host.pixelRatio));
     assert.ok(state.info.render.calls >= 5, `expected draw calls, got ${state.info.render.calls}`);
     assert.ok(state.info.render.triangles > 1000);
-    assert.ok(state.info.memory.geometries >= 4);
-    assert.equal(state.demo.stones, 3);
-    assert.equal(state.demo.meshes, 4);
+    assert.ok(state.info.memory.geometries >= 7);
+    assert.equal(state.demo.stones, 5);
+    assert.equal(state.demo.meshes, 6);
+    assert.equal(state.demo.composition, 'zen-stack');
+    assert.equal(state.demo.invalidVertices, false);
+    assert.equal(state.demo.boundingBoxOverlaps, 0);
     assert.ok(['ULTRA', 'HIGH', 'MEDIUM', 'LOW'].includes(state.tier));
 
     const canvas = await page.evaluate(() => {
@@ -341,10 +344,21 @@ test('wireframe toggle, auto-rotate toggle, camera reset and clean mode', async 
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('panel')).display), 'none');
 
     await page.keyboard.press('Escape');
+    // CINEMATIC mode drifts the camera on its ambient cycle.
     const cameraA = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
     await page.waitForTimeout(600);
     const cameraB = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
-    assert.notDeepEqual(cameraA, cameraB, 'auto-rotate should move the camera by default');
+    assert.notDeepEqual(cameraA, cameraB, 'ambient cinematic drift should move the camera by default');
+
+    // Auto-rotate is an Orbit-mode control: switch modes first.
+    await page.selectOption('#camera-mode', 'ORBIT');
+    await page.waitForFunction(() => window.__sceneLab.getState().cameraMode === 'ORBIT');
+    assert.equal(await page.evaluate(() => document.getElementById('btn-auto-rotate').disabled), false);
+    await page.waitForTimeout(250);
+    const orbitA = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
+    await page.waitForTimeout(500);
+    const orbitB = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
+    assert.notDeepEqual(orbitA, orbitB, 'orbit auto-rotate should move the camera');
     await page.click('#btn-auto-rotate');
     const rotateOff = await page.evaluate(() => ({
       pressed: document.getElementById('btn-auto-rotate').getAttribute('aria-pressed'),
@@ -352,23 +366,31 @@ test('wireframe toggle, auto-rotate toggle, camera reset and clean mode', async 
     }));
     assert.deepEqual(rotateOff, { pressed: 'false', autoRotate: false });
     await page.waitForTimeout(250);
-    const cameraC = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
+    const orbitC = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
     await page.waitForTimeout(500);
-    const cameraD = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
-    assert.deepEqual(cameraC, cameraD, 'camera should stay still with auto-rotate off');
+    const orbitD = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
+    assert.deepEqual(orbitC, orbitD, 'camera should stay still with auto-rotate off');
 
     await page.click('#btn-reset');
-    await page.waitForTimeout(100);
-    const reset = await page.evaluate(() => window.__sceneLab.boot.app.camera.position.toArray());
-    assert.ok(Math.abs(reset[0] - 0.35) < 0.05 && Math.abs(reset[1] - 2.85) < 0.05 && Math.abs(reset[2] - 9.1) < 0.05,
-      `camera reset expected near config position, got ${reset}`);
+    await page.waitForFunction(() => window.__sceneLab.getState().cameraMode === 'CINEMATIC');
+    const reset = await page.evaluate(() => {
+      const app = window.__sceneLab.boot.app;
+      return {
+        position: app.camera.position.toArray(),
+        base: app.world.cameraRig.getBasePose(0, 'CINEMATIC').position,
+      };
+    });
+    for (let i = 0; i < 3; i += 1) {
+      assert.ok(Math.abs(reset.position[i] - reset.base[i]) < 0.3,
+        `camera reset expected near cinematic pose, got ${reset.position} vs ${reset.base}`);
+    }
 
     await page.click('#btn-wireframe');
     await page.waitForFunction(() => window.__sceneLab.getState().wireframe === true);
     const wire = await page.evaluate(() => ({
       pressed: document.getElementById('btn-wireframe').getAttribute('aria-pressed'),
-      materials: window.__sceneLab.boot.app.scene.getObjectByName('demo-stones').children
-        .filter((child) => child.isMesh).every((mesh) => mesh.material.wireframe),
+      materials: window.__sceneLab.boot.app.scene.getObjectByName('basalt-stones').children
+        .filter((child) => child.isMesh && !child.isInstancedMesh).every((mesh) => mesh.material.wireframe),
     }));
     assert.deepEqual(wire, { pressed: 'true', materials: true });
     await page.click('#btn-wireframe');
