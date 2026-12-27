@@ -65,3 +65,14 @@ python -m pytest
 ## Публикация
 
 Текущий сайт обслуживается GitHub Pages через Actions на ветке `main`. Workflow собирает статический артефакт из файлов, перечисленных в `scripts/package_site.py`. Порядок публикации и переключения старых ссылок описан в [DEPLOYMENT.md](DEPLOYMENT.md).
+
+
+## Release Candidate Warm Serenity 3D 1.0
+
+Действующая схема GitHub Pages на 27 декабря 2026: project subpath /massage_site/, Pages workflow на main, Actions variable LEGACY_REPAIR_URL указывает на https://makhailya.github.io/repair_site/. Для идентичной production-конфигурации локального артефакта:
+
+    output="$(mktemp -d)/public"
+    python3 scripts/package_site.py "$output" --repair-url https://makhailya.github.io/repair_site/
+    python3 scripts/check_site.py "$output"
+
+Текущий production подтверждён как dab9ace6fd8ae95a56f194304b71b9db4a1772e5. RC проверяется только локально; сведения о финальном QA в docs/PROGRESS.md и docs/PERFORMANCE.md. Публикация исключительно после отдельного решения владельца, физической проверки iPhone и PR/CI. Git bundles и визуальные QA-архивы находятся в приватном локальном архиве, не входят в пакет Pages.

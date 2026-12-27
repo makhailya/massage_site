@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>Scene Lab — Warm Serenity 3D</title>
+  <link rel="stylesheet" href="./lab.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../../js/vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="lab" id="lab" data-compare-mode="render">
+    <h1 class="visually-hidden">Scene Lab — локальная лаборатория 3D-сцены</h1>
+    <div class="stage" id="scene" data-state="idle" aria-label="Интерактивная 3D-сцена с массажными камнями"></div>
+    <div class="reference-layer" id="reference-layer">
+      <img id="reference-image" alt="Local reference image for visual comparison" width="1440" height="900" hidden>
+      <p class="reference-empty" id="reference-empty" role="status" aria-live="polite">
+        No local reference selected. Choose a raster image to compare.
+      </p>
+    </div>
+
+    <p class="fallback" id="fallback" hidden role="status"></p>
+
+    <aside class="panel lab-ui" id="panel" aria-label="Управление сценой">
+      <header class="panel__header">
+        <span class="brand">Warm Serenity <span class="brand__accent">Scene Lab</span></span>
+        <span class="status" id="status" data-status="idle" role="status" aria-live="polite">Загрузка…</span>
+      </header>
+
+      <div class="panel__scroll">
+        <div class="panel__grid">
+          <button type="button" class="control" id="btn-pause" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Пауза
+          </button>
+          <button type="button" class="control" id="btn-wireframe" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Wireframe
+          </button>
+          <button type="button" class="control" id="btn-auto-rotate" aria-pressed="false">
+            <span class="control__dot" aria-hidden="true"></span>Orbit-вращение
+          </button>
+          <button type="button" class="control" id="btn-reset">Сброс камеры</button>
+        </div>
+
+        <div class="row">
+          <label class="field" for="quality">
+            <span class="field__label">Качество</span>
+            <select id="quality" class="select">
+              <option value="">Авто</option>
+              <option value="ULTRA">ULTRA</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+              <option value="STATIC">STATIC</option>
+            </select>
+          </label>
+          <label class="field" for="composition">
+            <span class="field__label">Композиция</span>
+            <select id="composition" class="select">
+              <option value="zen-stack">Zen Ritual</option>
+              <option value="natural-spa">Natural SPA</option>
+              <option value="editorial-hero">Editorial Hero</option>
+            </select>
+          </label>
+          <label class="field" for="camera-mode">
+            <span class="field__label">Камера</span>
+            <select id="camera-mode" class="select">
+              <option value="CINEMATIC">Cinematic</option>
+              <option value="ORBIT">Orbit</option>
+              <option value="DETAIL">Detail</option>
+              <option value="TOP">Top</option>
+              <option value="SIDE">Side</option>
+              <option value="MOBILE">Mobile</option>
+              <option value="CANDLE">Candle detail</option>
+              <option value="WATER">Water detail</option>
+              <option value="STEAM">Steam detail</option>
+            </select>
+          </label>
+        </div>
+
+        <section class="group" aria-labelledby="legend-lighting">
+          <h2 class="group__title" id="legend-lighting">Lighting</h2>
+          <div class="range">
+            <label for="light-key">Key</label>
+            <input id="light-key" type="range" min="0" max="3" step="0.05" value="1" data-light="key">
+            <output for="light-key" data-out="light-key">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-fill">Fill</label>
+            <input id="light-fill" type="range" min="0" max="3" step="0.05" value="1" data-light="fill">
+            <output for="light-fill" data-out="light-fill">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-rim">Rim</label>
+            <input id="light-rim" type="range" min="0" max="3" step="0.05" value="1" data-light="rim">
+            <output for="light-rim" data-out="light-rim">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-env">Env intensity</label>
+            <input id="light-env" type="range" min="0" max="3" step="0.05" value="1" data-light="environment">
+            <output for="light-env" data-out="light-env">1.00</output>
+          </div>
+          <div class="range">
+            <label for="light-exposure">Exposure</label>
+            <input id="light-exposure" type="range" min="0.4" max="2.2" step="0.01" value="1.05" data-light="exposure">
+            <output for="light-exposure" data-out="light-exposure">1.05</output>
+          </div>
+          <div class="row">
+            <label class="field" for="tone-mapping">
+              <span class="field__label">Tone mapping</span>
+              <select id="tone-mapping" class="select">
+                <option value="ACES">ACES Filmic</option>
+                <option value="AGX">AgX</option>
+                <option value="NEUTRAL">Neutral</option>
+              </select>
+            </label>
+          </div>
+          <label class="check" for="light-shadows">
+            <input id="light-shadows" type="checkbox" checked data-light="shadows">
+            <span>Тени (key light)</span>
+          </label>
+        </section>
+
+        <section class="group" aria-labelledby="legend-material">
+          <h2 class="group__title" id="legend-material">Material</h2>
+          <div class="range range--color">
+            <label for="mat-color">Basalt color</label>
+            <input id="mat-color" type="color" value="#242424" data-mat="basaltColor">
+            <output for="mat-color" data-out="mat-color">#242424</output>
+          </div>
+          <div class="range">
+            <label for="mat-roughness">Roughness (сухой)</label>
+            <input id="mat-roughness" type="range" min="0.2" max="0.85" step="0.01" value="0.5" data-mat="roughness">
+            <output for="mat-roughness" data-out="mat-roughness">0.50</output>
+          </div>
+          <div class="range">
+            <label for="mat-wetness">Wetness</label>
+            <input id="mat-wetness" type="range" min="0" max="1" step="0.01" value="0.55" data-mat="wetness">
+            <output for="mat-wetness" data-out="mat-wetness">0.55</output>
+          </div>
+          <div class="range">
+            <label for="mat-relief">Micro relief</label>
+            <input id="mat-relief" type="range" min="0" max="1.5" step="0.01" value="0.55" data-mat="relief">
+            <output for="mat-relief" data-out="mat-relief">0.55</output>
+          </div>
+          <div class="range">
+            <label for="mat-mineral">Mineral noise</label>
+            <input id="mat-mineral" type="range" min="0" max="1" step="0.01" value="0.5" data-mat="mineral">
+            <output for="mat-mineral" data-out="mat-mineral">0.50</output>
+          </div>
+          <label class="check" for="mat-droplets">
+            <input id="mat-droplets" type="checkbox" checked data-mat="droplets">
+            <span>Капли воды (InstancedMesh)</span>
+          </label>
+          <div class="field">
+            <label class="field__label" for="droplet-mode">Water lens mode</label>
+            <select class="select" id="droplet-mode" data-mat="dropletMode">
+              <option value="fresnel">Fresnel reflection</option>
+              <option value="transmission">Physical transmission</option>
+            </select>
+          </div>
+        </section>
+
+        <label class="field" for="effects-mode">
+          <span class="field__label">Элементы сцены</span>
+          <select id="effects-mode" class="select">
+            <option value="both">Камни, свеча и вода</option>
+            <option value="none">Только камни</option>
+            <option value="candle">Камни и свеча</option>
+            <option value="water">Камни и вода</option>
+          </select>
+        </label>
+
+        <section class="group" aria-labelledby="legend-candle">
+          <h2 class="group__title" id="legend-candle">Candle</h2>
+          <label class="check" for="candle-enabled">
+            <input id="candle-enabled" type="checkbox" checked data-candle="enabled">
+            <span>Включить</span>
+          </label>
+          <div class="range">
+            <label for="candle-flameIntensity">Яркость пламени</label>
+            <input id="candle-flameIntensity" type="range" min="0" max="2" step="0.05" value="1" data-candle="flameIntensity">
+            <output for="candle-flameIntensity" data-out="candle-flameIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-flickerStrength">Сила мерцания</label>
+            <input id="candle-flickerStrength" type="range" min="0" max="2" step="0.05" value="1" data-candle="flickerStrength">
+            <output for="candle-flickerStrength" data-out="candle-flickerStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-flickerSpeed">Скорость мерцания</label>
+            <input id="candle-flickerSpeed" type="range" min="0" max="2" step="0.05" value="1" data-candle="flickerSpeed">
+            <output for="candle-flickerSpeed" data-out="candle-flickerSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-lightIntensity">Свет свечи</label>
+            <input id="candle-lightIntensity" type="range" min="0" max="2" step="0.05" value="1" data-candle="lightIntensity">
+            <output for="candle-lightIntensity" data-out="candle-lightIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-waxGlow">Свечение воска</label>
+            <input id="candle-waxGlow" type="range" min="0" max="2" step="0.05" value="1" data-candle="waxGlow">
+            <output for="candle-waxGlow" data-out="candle-waxGlow">1.00</output>
+          </div>
+        </section>
+
+        <section class="group" aria-labelledby="legend-water">
+          <h2 class="group__title" id="legend-water">Water</h2>
+          <label class="check" for="water-enabled">
+            <input id="water-enabled" type="checkbox" checked data-water="enabled">
+            <span>Включить</span>
+          </label>
+          <div class="range">
+            <label for="water-waveAmplitude">Амплитуда волн</label>
+            <input id="water-waveAmplitude" type="range" min="0" max="2" step="0.05" value="1" data-water="waveAmplitude">
+            <output for="water-waveAmplitude" data-out="water-waveAmplitude">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-waveSpeed">Скорость волн</label>
+            <input id="water-waveSpeed" type="range" min="0" max="2" step="0.05" value="1" data-water="waveSpeed">
+            <output for="water-waveSpeed" data-out="water-waveSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-reflectionStrength">Сила отражений</label>
+            <input id="water-reflectionStrength" type="range" min="0" max="2" step="0.05" value="1" data-water="reflectionStrength">
+            <output for="water-reflectionStrength" data-out="water-reflectionStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-rippleStrength">Сила кругов</label>
+            <input id="water-rippleStrength" type="range" min="0" max="2" step="0.05" value="1" data-water="rippleStrength">
+            <output for="water-rippleStrength" data-out="water-rippleStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-rippleFrequency">Частота кругов</label>
+            <input id="water-rippleFrequency" type="range" min="0" max="2" step="0.05" value="1" data-water="rippleFrequency">
+            <output for="water-rippleFrequency" data-out="water-rippleFrequency">1.00</output>
+          </div>
+          <label class="field" for="water-reflectionQuality">
+            <span class="field__label">Отражения</span>
+            <select id="water-reflectionQuality" class="select" data-water="reflectionQuality">
+              <option value="AUTO">По профилю качества</option>
+              <option value="PLANAR">Плоскостные + аналитические</option>
+              <option value="ANALYTIC">Аналитические</option>
+            </select>
+          </label>
+          <button type="button" class="control" id="btn-test-ripple">Test ripple</button>
+        </section>
+
+        <section class="group" aria-labelledby="legend-steam">
+          <h2 class="group__title" id="legend-steam">Steam</h2>
+          <label class="field" for="steam-preset">
+            <span class="field__label">Атмосфера</span>
+            <select id="steam-preset" class="select">
+              <option value="CUSTOM">Свои настройки</option>
+              <option value="SOFT">Soft</option>
+              <option value="NATURAL">Natural</option>
+              <option value="THERMAL">Thermal</option>
+              <option value="CINEMATIC">Cinematic</option>
+            </select>
+          </label>
+          <label class="field" for="steam-mode">
+            <span class="field__label">Слои</span>
+            <select id="steam-mode" class="select">
+              <option value="all">Все слои</option>
+              <option value="off">Без атмосферы</option>
+              <option value="stone">Пар от камней</option>
+              <option value="water">Дымка над водой</option>
+              <option value="haze">Фоновая дымка</option>
+              <option value="custom">Свои настройки</option>
+            </select>
+          </label>
+          <label class="check" for="steam-enabled">
+            <input id="steam-enabled" type="checkbox" checked data-steam="enabled">
+            <span>Включить пар</span>
+          </label>
+          <div class="range">
+            <label for="steam-stoneDensity">Пар от камней</label>
+            <input id="steam-stoneDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="stoneDensity">
+            <output for="steam-stoneDensity" data-out="steam-stoneDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-waterDensity">Дымка над водой</label>
+            <input id="steam-waterDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="waterDensity">
+            <output for="steam-waterDensity" data-out="steam-waterDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-hazeDensity">Фоновая дымка</label>
+            <input id="steam-hazeDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="hazeDensity">
+            <output for="steam-hazeDensity" data-out="steam-hazeDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-riseSpeed">Скорость подъёма</label>
+            <input id="steam-riseSpeed" type="range" min="0" max="2" step="0.05" value="1" data-steam="riseSpeed">
+            <output for="steam-riseSpeed" data-out="steam-riseSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-turbulence">Турбулентность</label>
+            <input id="steam-turbulence" type="range" min="0" max="2" step="0.05" value="1" data-steam="turbulence">
+            <output for="steam-turbulence" data-out="steam-turbulence">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-swirlIntensity">Завихрения</label>
+            <input id="steam-swirlIntensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="swirlIntensity">
+            <output for="steam-swirlIntensity" data-out="steam-swirlIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-dissipation">Растворение</label>
+            <input id="steam-dissipation" type="range" min="0" max="2" step="0.05" value="1" data-steam="dissipation">
+            <output for="steam-dissipation" data-out="steam-dissipation">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-warmth">Теплота света</label>
+            <input id="steam-warmth" type="range" min="0" max="2" step="0.05" value="1" data-steam="warmth">
+            <output for="steam-warmth" data-out="steam-warmth">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-interactionStrength">Влияние касаний</label>
+            <input id="steam-interactionStrength" type="range" min="0" max="2" step="0.05" value="1" data-steam="interactionStrength">
+            <output for="steam-interactionStrength" data-out="steam-interactionStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-progress">Интенсивность (progress)</label>
+            <input id="steam-progress" type="range" min="0" max="1" step="0.05" value="1" data-steam="progress">
+            <output for="steam-progress" data-out="steam-progress">1.00</output>
+          </div>
+          <label class="field" for="steam-steamQuality">
+            <span class="field__label">Качество пара</span>
+            <select id="steam-steamQuality" class="select" data-steam="steamQuality">
+              <option value="AUTO">По профилю</option>
+              <option value="HIGH">Высокое</option>
+              <option value="MEDIUM">Среднее</option>
+              <option value="LOW">Лёгкое</option>
+            </select>
+          </label>
+          <button type="button" class="control" id="btn-test-steam">Test steam</button>
+        </section>
+
+        <section class="group" aria-labelledby="legend-comparison">
+          <h2 class="group__title" id="legend-comparison">Reference comparison</h2>
+          <div class="field">
+            <label class="field__label" for="compare-mode">Comparison view</label>
+            <select class="select" id="compare-mode">
+              <option value="reference">Reference only</option>
+              <option value="render" selected>Render only</option>
+              <option value="side-by-side">Side by side</option>
+              <option value="overlay">Overlay</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="reference-file">Local reference image</label>
+            <input
+              class="reference-file"
+              id="reference-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp,image/tiff"
+            >
+          </div>
+          <div class="range">
+            <label for="reference-opacity">Overlay opacity</label>
+            <input id="reference-opacity" type="range" min="0" max="100" step="1" value="50" disabled>
+            <output id="reference-opacity-value" for="reference-opacity">50%</output>
+          </div>
+        </section>
+      </div>
+
+      <div class="panel__footer">
+        <button type="button" class="link-btn" id="btn-reset-all">Сброс настроек</button>
+        <button type="button" class="link-btn" id="btn-export">Экспорт JSON</button>
+        <label class="link-btn" for="import-file">Импорт JSON</label>
+        <input id="import-file" class="visually-hidden" type="file" accept="application/json,.json">
+        <button type="button" class="link-btn" id="btn-copy">Копировать</button>
+        <button type="button" class="link-btn" id="btn-debug" aria-pressed="false">Debug HUD</button>
+        <button type="button" class="link-btn" id="btn-clean">Без интерфейса</button>
+      </div>
+      <p class="hint" id="lab-message" role="status" aria-live="polite">Мышь или палец — вращение в режиме Orbit, колесо или pinch — масштаб. Коснитесь воды для кругов. Esc — показать интерфейс.</p>
+    </aside>
+
+    <section class="hud" id="hud" aria-label="Debug HUD" hidden></section>
+
+    <button type="button" class="exit-clean lab-ui" id="btn-exit-clean" hidden>Показать интерфейс <kbd>Esc</kbd></button>
+  </main>
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>

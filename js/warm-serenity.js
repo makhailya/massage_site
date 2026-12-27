@@ -85,48 +85,63 @@
   let reviewScrollTimer;
   let requestedIndex;
 
-  function cardOffset(card) {
-    return card.offsetLeft - cards[0].offsetLeft;
-  }
+  let activeIndex = 0;
+  let reviewFrame = 0;
+  const smoothReviews = () => !reduced.matches && !document.body.classList.contains('motion-paused');
+  const cardOffset = card => card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
+  const nearest = () => cards.reduce((best,card,i) =>
+    Math.abs(cardOffset(card)-track.scrollLeft)<Math.abs(cardOffset(cards[best])-track.scrollLeft)?i:best,0);
 
-  function firstVisible() {
-    return cards.findLastIndex((card) => cardOffset(card) <= track.scrollLeft + 2);
+  function syncReviews(settled = true) {
+    if(settled)requestedIndex=undefined;
+    activeIndex=nearest();
+    cards.forEach((card,i)=>{
+      const distance=String(i-activeIndex);
+      if(card.dataset.distance!==distance)card.dataset.distance=distance;
+    });
+    if(settled){
+      position.textContent=`${activeIndex+1} / ${cards.length}`;
+      previous.setAttribute('aria-disabled',String(activeIndex===0));
+      next.setAttribute('aria-disabled',String(activeIndex===cards.length-1));
+    }
   }
-
-  function syncReviews() {
-    requestedIndex = undefined;
-    const first = Math.max(0, firstVisible());
-    const last = cards.findLastIndex((card) =>
-      cardOffset(card) + card.offsetWidth <= track.scrollLeft + track.clientWidth + 2);
-    const start = first + 1;
-    const end = Math.max(start, last + 1);
-    position.textContent = start === end ? `${start} / ${cards.length}` : `${start}–${end} / ${cards.length}`;
-    previous.setAttribute("aria-disabled", String(track.scrollLeft <= 2));
-    next.setAttribute("aria-disabled", String(track.scrollLeft >= track.scrollWidth - track.clientWidth - 2));
+  function selectReview(index, instant=false){
+    requestedIndex=Math.max(0,Math.min(cards.length-1,index));
+    track.scrollTo({left:cardOffset(cards[requestedIndex]),behavior:!instant&&smoothReviews()?'smooth':'instant'});
+    if(instant)syncReviews();
   }
-
   function moveReview(direction) {
-    const control = direction < 0 ? previous : next;
-    if (control.getAttribute("aria-disabled") === "true" && requestedIndex === undefined) return;
-    const from = requestedIndex ?? Math.max(0, firstVisible());
-    requestedIndex = Math.max(0, Math.min(cards.length - 1, from + direction));
-    track.scrollTo({ left: cardOffset(cards[requestedIndex]), behavior: reduced.matches ? "instant" : "smooth" });
+    selectReview((requestedIndex??activeIndex)+direction);
   }
 
   previous.addEventListener("click", () => moveReview(-1));
   next.addEventListener("click", () => moveReview(1));
   track.addEventListener("keydown", (event) => {
-    if (event.target !== track || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    if(event.target!==track)return;
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
     event.preventDefault();
-    moveReview(event.key === "ArrowLeft" ? -1 : 1);
+    if(event.key==='Home'||event.key==='End')selectReview(event.key==='Home'?0:cards.length-1);
+    else moveReview(event.key==='ArrowLeft'?-1:1);
+  });
+  track.addEventListener('click',event=>{
+    const card=event.target.closest('.review-card');
+    if(card&&!event.target.closest('a,button')&&!String(getSelection()))selectReview(cards.indexOf(card));
+  });
+  track.addEventListener('focusin',event=>{
+    const card=event.target.closest('.review-card');
+    if(card&&cards.indexOf(card)!==activeIndex)selectReview(cards.indexOf(card),true);
   });
   track.addEventListener("scroll", () => {
+    if(!reviewFrame)reviewFrame=requestAnimationFrame(()=>{reviewFrame=0;syncReviews(false);});
     clearTimeout(reviewScrollTimer);
-    reviewScrollTimer = setTimeout(syncReviews, 130);
+    reviewScrollTimer=setTimeout(syncReviews,170);
   }, { passive: true });
-  window.addEventListener("resize", syncReviews, { passive: true });
+  track.addEventListener('scrollend',()=>{clearTimeout(reviewScrollTimer);syncReviews();});
+  function recenterReviews(){selectReview(requestedIndex??activeIndex,true);}
+  window.addEventListener("resize", recenterReviews, { passive: true });
+  window.addEventListener('pageshow', event=>{if(event.persisted)recenterReviews();});
   controls.hidden = false;
-  syncReviews();
+  recenterReviews();
 
   const dialog = document.querySelector(".review-dialog");
   if (typeof dialog.showModal === "function") {
@@ -134,11 +149,15 @@
     const photoArea = dialog.querySelector(".review-dialog__image");
     const file = dialog.querySelector(".review-file");
     const zoom = dialog.querySelector(".review-zoom");
+    let opener;
     track.addEventListener("click", (event) => {
       const link = event.target.closest(".review-scan");
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || dialog.open) return;
       event.preventDefault();
-      const name = link.closest(".review-card").querySelector(".review-name").textContent;
+      const card=link.closest('.review-card');
+      selectReview(cards.indexOf(card),true);
+      opener=link;
+      const name = card.querySelector(".review-name").textContent;
       const photo = document.createElement("img");
       photo.alt = `Скриншот отзыва с Авито, ${name}. Текст отзыва доступен в карточке.`;
       photo.decoding = "async";
@@ -149,6 +168,8 @@
       zoom.setAttribute("aria-pressed", "false");
       link.focus({ preventScroll: true });
       dialog.showModal();
+      containModalScroll(dialog);
+      modalChanged();
       photoArea.scrollTo(0, 0);
     });
     zoom.addEventListener("click", () => {
@@ -160,14 +181,114 @@
     dialog.addEventListener("close", () => {
       photoArea.classList.remove("is-zoomed");
       photoArea.replaceChildren();
+      releaseModalScroll();
+      // Native dialog restores the opener; don't steal focus from a later action.
+      if(document.activeElement===document.body||!document.activeElement)opener?.focus({preventScroll:true});
+      modalChanged();
     });
     supportBackdropDismiss(dialog);
   }
 
+  const gift=document.querySelector('.gift__visual');
+  const giftDialog=document.querySelector('.gift-dialog');
+  const flip=gift?.querySelector('.gift-flip');
+  if(flip){
+    flip.hidden=false;
+    flip.addEventListener('click',()=>{
+      const flipped=gift.classList.toggle('is-flipped');
+      flip.setAttribute('aria-pressed',String(flipped));
+      gift.querySelector('.gift__face').inert=flipped;
+    });
+  }
+  if(giftDialog&&typeof giftDialog.showModal==='function'){
+    const area=giftDialog.querySelector('.gift-dialog__image');
+    const zoom=giftDialog.querySelector('.gift-zoom');
+    let opener;
+    zoom?.addEventListener('click',()=>{
+      const zoomed=area.classList.toggle('is-zoomed');
+      zoom.setAttribute('aria-pressed',String(zoomed));
+      if(!zoomed)area.scrollTo(0,0);
+    });
+    gift.addEventListener('click',event=>{
+      const link=event.target.closest('.gift-open');
+      if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||giftDialog.open)return;
+      event.preventDefault();
+      opener=link;
+      const img=document.createElement('img');
+      img.alt='Оригинал подарочного сертификата на массаж с QR-кодом';
+      img.width=1240;img.height=1654;img.decoding='async';img.src=link.href;
+      area.replaceChildren(img);
+      area.classList.remove('is-zoomed');
+      zoom?.setAttribute('aria-pressed','false');
+      link.focus({preventScroll:true});
+      giftDialog.showModal();
+      area.scrollTo(0,0);
+      containModalScroll(giftDialog);
+      modalChanged();
+    });
+    giftDialog.addEventListener('close',()=>{
+      area.replaceChildren();
+      area.classList.remove('is-zoomed');
+      releaseModalScroll();
+      // Native dialog restores the opener; don't steal focus from a later action.
+      if(document.activeElement===document.body||!document.activeElement)opener?.focus({preventScroll:true});
+      modalChanged();
+    });
+    supportBackdropDismiss(giftDialog);
+  }
   const videoDialog = document.querySelector(".film-dialog");
   const playerTemplate = videoDialog.querySelector(".film-player-template");
   let player;
   let syncPreview = () => {};
+  let modalScroll;
+  function releaseModalScroll(){modalScroll?.abort();modalScroll=undefined;}
+  function modalChanged(){
+    document.body.classList.toggle('is-modal-open',Boolean(document.querySelector('dialog[open]')));
+    syncPreview();
+    document.dispatchEvent(new Event('warm-modal-change'));
+  }
+  function containModalScroll(modal) {
+    // Older WebKit ignores overscroll containment on a non-scrollable backdrop.
+    // These listeners exist only while the native modal is open; never lock the page root.
+    modalScroll?.abort();
+    modalScroll = new AbortController();
+    const signal = modalScroll.signal;
+    // WebKit can queue a smooth focus scroll just before showModal(). Abort it
+    // without changing root overflow/position, then contain any late root scroll.
+    const left = window.scrollX;
+    let top = window.scrollY;
+    const stopRootScroll = () => {
+      top = Math.min(top, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+      if (Math.abs(window.scrollY - top) > 1 || Math.abs(window.scrollX - left) > 1) {
+        window.scrollTo({left, top, behavior:'instant'});
+      }
+    };
+    window.scrollTo({left, top, behavior:'instant'});
+    window.addEventListener('scroll', stopRootScroll, {passive:true,signal});
+    let touch = null;
+    const canScroll = (target, delta, x, y) => {
+      const r = modal.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+      for (let el = target instanceof Element ? target : modal; el && modal.contains(el); el = el.parentElement) {
+        const max = el.scrollHeight - el.clientHeight;
+        if (max > 1 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)
+            && (delta < 0 ? el.scrollTop > 1 : el.scrollTop < max - 1)) return true;
+      }
+      return false;
+    };
+    document.addEventListener('wheel', event => {
+      if (!event.ctrlKey && event.deltaY && !canScroll(event.target,event.deltaY,event.clientX,event.clientY)) event.preventDefault();
+    }, {capture:true,passive:false,signal});
+    document.addEventListener('touchstart', event => {
+      touch = event.touches.length === 1 ? {x:event.touches[0].clientX,y:event.touches[0].clientY} : null;
+    }, {capture:true,passive:true,signal});
+    document.addEventListener('touchmove', event => {
+      if (!touch || event.touches.length !== 1) return;
+      const t=event.touches[0], dx=touch.x-t.clientX, dy=touch.y-t.clientY;
+      touch={x:t.clientX,y:t.clientY};
+      if (Math.abs(dy)>Math.abs(dx) && !canScroll(event.target,dy,t.clientX,t.clientY)) event.preventDefault();
+    }, {capture:true,passive:false,signal});
+  }
   if (typeof videoDialog.showModal === "function") {
     supportBackdropDismiss(videoDialog);
     for (const link of document.querySelectorAll("[data-open-video]")) {
@@ -177,6 +298,8 @@
         if (player || videoDialog.open) return;
         link.focus({ preventScroll: true });
         videoDialog.showModal();
+        containModalScroll(videoDialog);
+        modalChanged();
         document.body.classList.add("is-video-open");
         document.querySelectorAll("[data-reveal]").forEach((el) => {
           el.getAnimations?.().forEach((animation) => animation.cancel());
@@ -193,12 +316,16 @@
       });
     }
     videoDialog.addEventListener("close", () => {
-      player.pause();
-      player.remove();
-      player.removeAttribute("src");
-      player.load();
-      player = undefined;
+      releaseModalScroll();
+      if (player) {
+        player.pause();
+        player.remove();
+        player.removeAttribute("src");
+        player.load();
+        player = undefined;
+      }
       document.body.classList.remove("is-video-open");
+      modalChanged();
       syncPreview();
       videoDialog.dispatchEvent(new Event("film-state-change"));
     });
@@ -211,12 +338,13 @@
   const previewToggle = document.querySelector(".film-toggle");
   let previewInView = false;
   let previewPaused = false;
+  let siteMotionPaused = document.body.classList.contains("motion-paused");
   let previewUnavailable = false;
   preview.muted = true;
 
   syncPreview = () => {
-    const enabled = !reduced.matches && !previewUnavailable;
-    const shouldPlay = enabled && previewInView && !document.hidden && !videoDialog.open && !previewPaused;
+    const enabled = !reduced.matches && !previewUnavailable && !siteMotionPaused;
+    const shouldPlay = enabled && previewInView && !document.hidden && !document.querySelector("dialog[open]") && !previewPaused && !siteMotionPaused;
     previewToggle.hidden = !enabled;
     previewToggle.textContent = previewPaused ? "Включить превью" : "Пауза превью";
     if (!shouldPlay) {
@@ -241,7 +369,14 @@
     syncPreview();
   });
   reduced.addEventListener("change", syncPreview);
+  window.addEventListener("warm-motion-change", (event) => {
+    siteMotionPaused = Boolean(event.detail?.paused);
+    if (siteMotionPaused) document.querySelectorAll("[data-reveal]").forEach(el => el.getAnimations?.().forEach(animation => animation.cancel()));
+    syncPreview();
+  });
   document.addEventListener("visibilitychange", syncPreview);
+  window.addEventListener("pagehide", () => preview.pause());
+  window.addEventListener("pageshow", syncPreview);
   new IntersectionObserver(([entry]) => {
     previewInView = entry.isIntersecting && entry.intersectionRatio >= 0.18;
     syncPreview();
@@ -253,7 +388,7 @@
       entries.forEach(({ target, isIntersecting }) => {
         if (!isIntersecting) return;
         reveal.unobserve(target);
-        if (reduced.matches || videoDialog.open || target.getBoundingClientRect().top < 80) return;
+        if (reduced.matches || siteMotionPaused || videoDialog.open || target.getBoundingClientRect().top < 80) return;
         const siblings = target.closest(".price-list");
         const delay = siblings ? [...siblings.children].indexOf(target) * 70 : 0;
         target.animate(
@@ -262,14 +397,10 @@
         );
       });
     }, { threshold: 0.12 });
-    document.querySelectorAll("[data-reveal]").forEach((el) => reveal.observe(el));
-    const contact = document.querySelector(".contact");
-    const glowObserver = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      contact.classList.add("is-lit");
-      glowObserver.disconnect();
-    }, { threshold: 0.2 });
-    glowObserver.observe(contact);
+    // The three cinematic sections use reversible scroll state, not one-shot WAAPI.
+    document.querySelectorAll("[data-reveal]").forEach((el) => {
+      if (!el.closest("#services,#session,#about,#reviews,#gift,#contact")) reveal.observe(el);
+    });
     reduced.addEventListener("change", () => {
       if (!reduced.matches) return;
       document.querySelectorAll("[data-reveal]").forEach((el) => {
@@ -278,157 +409,4 @@
     });
   }
 
-  const hero = document.querySelector(".hero");
-  const canvas = document.querySelector(".steam");
-  const pause = document.querySelector(".steam-toggle");
-  const context = canvas.getContext("2d");
-  if (!context) return;
-
-  const compact = matchMedia("(max-width: 640px)");
-  const textureSize = 128;
-  const mask = textureSize - 1;
-  let texture;
-  let frame;
-  let tick = 0;
-  let time = 0;
-  let lastFrame;
-  let inView = false;
-  let paused = false;
-
-  // A tileable noise texture lets the air move indefinitely in one direction.
-  // Three differently scaled samples add detail without per-pixel random draws.
-  function makeTexture() {
-    let seed = 16919;
-    const cells = Float32Array.from({ length: 64 }, () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    });
-    const data = new Float32Array(textureSize ** 2);
-    for (let y = 0; y < textureSize; y++) {
-      const row = y >> 4;
-      const fy = (y % 16) / 16;
-      const sy = fy * fy * (3 - 2 * fy);
-      for (let x = 0; x < textureSize; x++) {
-        const col = x >> 4;
-        const fx = (x % 16) / 16;
-        const sx = fx * fx * (3 - 2 * fx);
-        const next = (col + 1) & 7;
-        const upper = row * 8;
-        const lower = ((row + 1) & 7) * 8;
-        const a = cells[upper + col] * (1 - sx) + cells[upper + next] * sx;
-        const b = cells[lower + col] * (1 - sx) + cells[lower + next] * sx;
-        data[y * textureSize + x] = a * (1 - sy) + b * sy;
-      }
-    }
-    return data;
-  }
-
-  function noise(x, y) {
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    const fx = x - ix;
-    const fy = y - iy;
-    const a = (iy & mask) * textureSize;
-    const b = ((iy + 1) & mask) * textureSize;
-    const left = ix & mask;
-    const right = (ix + 1) & mask;
-    return (texture[a + left] * (1 - fx) + texture[a + right] * fx) * (1 - fy)
-      + (texture[b + left] * (1 - fx) + texture[b + right] * fx) * fy;
-  }
-
-  function sizeSteam() {
-    // The soft field intentionally has a fixed low resolution, independent of DPR.
-    canvas.width = compact.matches ? 104 : 224;
-    canvas.height = compact.matches ? 144 : 132;
-    frame = context.createImageData(canvas.width, canvas.height);
-    for (let index = 0; index < frame.data.length; index += 4) {
-      frame.data[index] = 238;
-      frame.data[index + 1] = 190;
-      frame.data[index + 2] = 149;
-    }
-  }
-
-  function drawSteam() {
-    const { width, height, data } = frame;
-    const mobile = compact.matches;
-    for (let y = 0; y < height; y++) {
-      const rise = 0.70 - y / height;
-      const fade = Math.max(0, Math.min(1, rise * 13, (0.65 - rise) * 3.6));
-      if (!fade) continue;
-      const drift = rise * (mobile ? 0.19 : 0.21);
-      const bend = Math.sin(rise * 14 - time * 0.27) * rise * 0.23;
-      const fineBend = Math.sin(rise * 28 + time * 0.35) * rise * 0.052;
-      const near = (mobile ? 0.80 : 0.73) + drift + bend + fineBend;
-      const far = (mobile ? 0.58 : 0.61) + drift * 0.8 - bend * 0.7;
-      const spread = 0.038 + rise * (mobile ? 0.21 : 0.16);
-      const lift = y / height * 162 + time * 12;
-      for (let x = 0; x < width; x++) {
-        const u = x / width;
-        const offset = (y * width + x) * 4 + 3;
-        const a = Math.max(0, 1 - Math.abs(u - near) / spread);
-        const b = Math.max(0, 1 - Math.abs(u - far) / (spread * 1.24));
-        if (!a && !b) {
-          data[offset] = 0;
-          continue;
-        }
-        const nx = u * (mobile ? 152 : 242);
-        const curl = noise(nx * 0.45, lift * 0.65 + 34) * 31;
-        const front = noise(nx + curl, lift);
-        const filament = noise(nx * 2.35 + curl, lift * 1.67);
-        const back = noise(nx * 0.78 - curl, lift * 0.73 + 81);
-        const ribbon = Math.max(0, front * 0.68 + filament * 0.32 - 0.36);
-        const strand = Math.max(0, filament - 0.54);
-        data[offset] = fade * (a * a * (ribbon * 218 + strand * 59) + b * b * back * 62);
-      }
-    }
-    context.putImageData(frame, 0, 0);
-  }
-
-  function animate(now) {
-    const interval = compact.matches ? 1000 / 22 : 1000 / 30;
-    if (lastFrame === undefined || now - lastFrame >= interval - 1) {
-      time += lastFrame === undefined ? 0 : Math.min(now - lastFrame, 66) / 1000;
-      lastFrame = now;
-      drawSteam();
-    }
-    tick = requestAnimationFrame(animate);
-  }
-
-  function syncSteam() {
-    const enabled = !reduced.matches;
-    const running = enabled && inView && !document.hidden && !paused && !videoDialog.open;
-    hero.classList.toggle("is-still", !running);
-    hero.classList.toggle("has-steam", enabled);
-    canvas.hidden = !enabled;
-    pause.hidden = !enabled;
-    if (!running && tick) {
-      cancelAnimationFrame(tick);
-      tick = 0;
-      lastFrame = undefined;
-    }
-    if (running && !tick) {
-      texture ??= makeTexture();
-      if (!frame) sizeSteam();
-      tick = requestAnimationFrame(animate);
-    }
-  }
-
-  pause.addEventListener("click", () => {
-    paused = !paused;
-    pause.textContent = paused ? "Включить анимацию" : "Остановить анимацию";
-    syncSteam();
-  });
-  compact.addEventListener("change", () => {
-    if (!frame) return;
-    sizeSteam();
-    drawSteam();
-  });
-  reduced.addEventListener("change", syncSteam);
-  document.addEventListener("visibilitychange", syncSteam);
-  videoDialog.addEventListener("film-state-change", syncSteam);
-  const visibility = new IntersectionObserver(([entry]) => {
-    inView = entry.isIntersecting;
-    syncSteam();
-  });
-  visibility.observe(hero);
 })();
