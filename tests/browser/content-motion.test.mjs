@@ -15,8 +15,15 @@ async function withPage(query,fn,options={}){
   try{await page.goto(server.url(query));await fn(page,requests,errors);assertNoErrors(errors);}finally{await context.close();}
 }
 async function go(page,id,p){
-  await page.evaluate(({id,p})=>{const r=document.getElementById(id).getBoundingClientRect();scrollTo({top:scrollY+r.top-innerHeight+(innerHeight+r.height)*p,behavior:'instant'});},{id,p});
-  await page.waitForFunction(({id,key,p})=>Math.abs(parseFloat(document.getElementById(id).style.getPropertyValue(key))-p)<.012,{id,key:prop[id],p},{timeout:5000});
+  // WebKit can apply the native hash jump or font geometry a frame after load.
+  // Recompute the same absolute target after that layout settles, never relax the assertion.
+  for(let attempt=0;attempt<3;attempt++){
+    await page.evaluate(({id,p})=>{const r=document.getElementById(id).getBoundingClientRect();scrollTo({top:scrollY+r.top-innerHeight+(innerHeight+r.height)*p,behavior:'instant'});},{id,p});
+    try{
+      await page.waitForFunction(({id,key,p})=>Math.abs(parseFloat(document.getElementById(id).style.getPropertyValue(key))-p)<.012,{id,key:prop[id],p},{timeout:2000});
+      return;
+    }catch(error){if(attempt===2)throw error;}
+  }
 }
 async function styles(page,id,selector,keys){
   return page.evaluate(({id,selector,keys})=>{const s=document.getElementById(id);return {values:keys.map(k=>s.style.getPropertyValue(k)),transforms:[...s.querySelectorAll(selector)].map(e=>getComputedStyle(e).transform)};},{id,selector,keys});
@@ -183,7 +190,7 @@ test('WebKit content progress, portrait and keyboard film dialog remain function
   try{
     for(const mobile of [false,true]){
       const ctx=await wk.newContext({viewport:{width:mobile?390:1280,height:mobile?844:800},isMobile:mobile,hasTouch:mobile});
-      const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(server.url('#services'));
+      const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(server.url('#services'));await p.evaluate(()=>document.fonts.ready);
       await go(p,'services',.5);await go(p,'about',.5);await go(p,'session',.62);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await p.locator('.film-button').click();assert.ok(await p.locator('.film-dialog').evaluate(el=>el.open));

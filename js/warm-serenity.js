@@ -85,48 +85,63 @@
   let reviewScrollTimer;
   let requestedIndex;
 
-  function cardOffset(card) {
-    return card.offsetLeft - cards[0].offsetLeft;
-  }
+  let activeIndex = 0;
+  let reviewFrame = 0;
+  const smoothReviews = () => !reduced.matches && !document.body.classList.contains('motion-paused');
+  const cardOffset = card => card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2;
+  const nearest = () => cards.reduce((best,card,i) =>
+    Math.abs(cardOffset(card)-track.scrollLeft)<Math.abs(cardOffset(cards[best])-track.scrollLeft)?i:best,0);
 
-  function firstVisible() {
-    return cards.findLastIndex((card) => cardOffset(card) <= track.scrollLeft + 2);
+  function syncReviews(settled = true) {
+    if(settled)requestedIndex=undefined;
+    activeIndex=nearest();
+    cards.forEach((card,i)=>{
+      const distance=String(i-activeIndex);
+      if(card.dataset.distance!==distance)card.dataset.distance=distance;
+    });
+    if(settled){
+      position.textContent=`${activeIndex+1} / ${cards.length}`;
+      previous.setAttribute('aria-disabled',String(activeIndex===0));
+      next.setAttribute('aria-disabled',String(activeIndex===cards.length-1));
+    }
   }
-
-  function syncReviews() {
-    requestedIndex = undefined;
-    const first = Math.max(0, firstVisible());
-    const last = cards.findLastIndex((card) =>
-      cardOffset(card) + card.offsetWidth <= track.scrollLeft + track.clientWidth + 2);
-    const start = first + 1;
-    const end = Math.max(start, last + 1);
-    position.textContent = start === end ? `${start} / ${cards.length}` : `${start}–${end} / ${cards.length}`;
-    previous.setAttribute("aria-disabled", String(track.scrollLeft <= 2));
-    next.setAttribute("aria-disabled", String(track.scrollLeft >= track.scrollWidth - track.clientWidth - 2));
+  function selectReview(index, instant=false){
+    requestedIndex=Math.max(0,Math.min(cards.length-1,index));
+    track.scrollTo({left:cardOffset(cards[requestedIndex]),behavior:!instant&&smoothReviews()?'smooth':'instant'});
+    if(instant)syncReviews();
   }
-
   function moveReview(direction) {
-    const control = direction < 0 ? previous : next;
-    if (control.getAttribute("aria-disabled") === "true" && requestedIndex === undefined) return;
-    const from = requestedIndex ?? Math.max(0, firstVisible());
-    requestedIndex = Math.max(0, Math.min(cards.length - 1, from + direction));
-    track.scrollTo({ left: cardOffset(cards[requestedIndex]), behavior: reduced.matches ? "instant" : "smooth" });
+    selectReview((requestedIndex??activeIndex)+direction);
   }
 
   previous.addEventListener("click", () => moveReview(-1));
   next.addEventListener("click", () => moveReview(1));
   track.addEventListener("keydown", (event) => {
-    if (event.target !== track || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    if(event.target!==track)return;
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
     event.preventDefault();
-    moveReview(event.key === "ArrowLeft" ? -1 : 1);
+    if(event.key==='Home'||event.key==='End')selectReview(event.key==='Home'?0:cards.length-1);
+    else moveReview(event.key==='ArrowLeft'?-1:1);
+  });
+  track.addEventListener('click',event=>{
+    const card=event.target.closest('.review-card');
+    if(card&&!event.target.closest('a,button')&&!String(getSelection()))selectReview(cards.indexOf(card));
+  });
+  track.addEventListener('focusin',event=>{
+    const card=event.target.closest('.review-card');
+    if(card&&cards.indexOf(card)!==activeIndex)selectReview(cards.indexOf(card),true);
   });
   track.addEventListener("scroll", () => {
+    if(!reviewFrame)reviewFrame=requestAnimationFrame(()=>{reviewFrame=0;syncReviews(false);});
     clearTimeout(reviewScrollTimer);
-    reviewScrollTimer = setTimeout(syncReviews, 130);
+    reviewScrollTimer=setTimeout(syncReviews,170);
   }, { passive: true });
-  window.addEventListener("resize", syncReviews, { passive: true });
+  track.addEventListener('scrollend',()=>{clearTimeout(reviewScrollTimer);syncReviews();});
+  function recenterReviews(){selectReview(requestedIndex??activeIndex,true);}
+  window.addEventListener("resize", recenterReviews, { passive: true });
+  window.addEventListener('pageshow', event=>{if(event.persisted)recenterReviews();});
   controls.hidden = false;
-  syncReviews();
+  recenterReviews();
 
   const dialog = document.querySelector(".review-dialog");
   if (typeof dialog.showModal === "function") {
@@ -134,11 +149,15 @@
     const photoArea = dialog.querySelector(".review-dialog__image");
     const file = dialog.querySelector(".review-file");
     const zoom = dialog.querySelector(".review-zoom");
+    let opener;
     track.addEventListener("click", (event) => {
       const link = event.target.closest(".review-scan");
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || dialog.open) return;
       event.preventDefault();
-      const name = link.closest(".review-card").querySelector(".review-name").textContent;
+      const card=link.closest('.review-card');
+      selectReview(cards.indexOf(card),true);
+      opener=link;
+      const name = card.querySelector(".review-name").textContent;
       const photo = document.createElement("img");
       photo.alt = `Скриншот отзыва с Авито, ${name}. Текст отзыва доступен в карточке.`;
       photo.decoding = "async";
@@ -149,6 +168,8 @@
       zoom.setAttribute("aria-pressed", "false");
       link.focus({ preventScroll: true });
       dialog.showModal();
+      containModalScroll(dialog);
+      modalChanged();
       photoArea.scrollTo(0, 0);
     });
     zoom.addEventListener("click", () => {
@@ -160,16 +181,73 @@
     dialog.addEventListener("close", () => {
       photoArea.classList.remove("is-zoomed");
       photoArea.replaceChildren();
+      releaseModalScroll();
+      // Native dialog restores the opener; don't steal focus from a later action.
+      if(document.activeElement===document.body||!document.activeElement)opener?.focus({preventScroll:true});
+      modalChanged();
     });
     supportBackdropDismiss(dialog);
   }
 
+  const gift=document.querySelector('.gift__visual');
+  const giftDialog=document.querySelector('.gift-dialog');
+  const flip=gift?.querySelector('.gift-flip');
+  if(flip){
+    flip.hidden=false;
+    flip.addEventListener('click',()=>{
+      const flipped=gift.classList.toggle('is-flipped');
+      flip.setAttribute('aria-pressed',String(flipped));
+      gift.querySelector('.gift__face').inert=flipped;
+    });
+  }
+  if(giftDialog&&typeof giftDialog.showModal==='function'){
+    const area=giftDialog.querySelector('.gift-dialog__image');
+    const zoom=giftDialog.querySelector('.gift-zoom');
+    let opener;
+    zoom?.addEventListener('click',()=>{
+      const zoomed=area.classList.toggle('is-zoomed');
+      zoom.setAttribute('aria-pressed',String(zoomed));
+      if(!zoomed)area.scrollTo(0,0);
+    });
+    gift.addEventListener('click',event=>{
+      const link=event.target.closest('.gift-open');
+      if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||giftDialog.open)return;
+      event.preventDefault();
+      opener=link;
+      const img=document.createElement('img');
+      img.alt='Оригинал подарочного сертификата на массаж с QR-кодом';
+      img.width=1240;img.height=1654;img.decoding='async';img.src=link.href;
+      area.replaceChildren(img);
+      area.classList.remove('is-zoomed');
+      zoom?.setAttribute('aria-pressed','false');
+      link.focus({preventScroll:true});
+      giftDialog.showModal();
+      area.scrollTo(0,0);
+      containModalScroll(giftDialog);
+      modalChanged();
+    });
+    giftDialog.addEventListener('close',()=>{
+      area.replaceChildren();
+      area.classList.remove('is-zoomed');
+      releaseModalScroll();
+      // Native dialog restores the opener; don't steal focus from a later action.
+      if(document.activeElement===document.body||!document.activeElement)opener?.focus({preventScroll:true});
+      modalChanged();
+    });
+    supportBackdropDismiss(giftDialog);
+  }
   const videoDialog = document.querySelector(".film-dialog");
   const playerTemplate = videoDialog.querySelector(".film-player-template");
   let player;
   let syncPreview = () => {};
   let modalScroll;
-  function containFilmScroll() {
+  function releaseModalScroll(){modalScroll?.abort();modalScroll=undefined;}
+  function modalChanged(){
+    document.body.classList.toggle('is-modal-open',Boolean(document.querySelector('dialog[open]')));
+    syncPreview();
+    document.dispatchEvent(new Event('warm-modal-change'));
+  }
+  function containModalScroll(modal) {
     // Older WebKit ignores overscroll containment on a non-scrollable backdrop.
     // These listeners exist only while the native modal is open; never lock the page root.
     modalScroll?.abort();
@@ -177,9 +255,9 @@
     const signal = modalScroll.signal;
     let touch = null;
     const canScroll = (target, delta, x, y) => {
-      const r = videoDialog.getBoundingClientRect();
+      const r = modal.getBoundingClientRect();
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
-      for (let el = target instanceof Element ? target : videoDialog; el && videoDialog.contains(el); el = el.parentElement) {
+      for (let el = target instanceof Element ? target : modal; el && modal.contains(el); el = el.parentElement) {
         const max = el.scrollHeight - el.clientHeight;
         if (max > 1 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)
             && (delta < 0 ? el.scrollTop > 1 : el.scrollTop < max - 1)) return true;
@@ -208,7 +286,8 @@
         if (player || videoDialog.open) return;
         link.focus({ preventScroll: true });
         videoDialog.showModal();
-        containFilmScroll();
+        containModalScroll(videoDialog);
+        modalChanged();
         document.body.classList.add("is-video-open");
         document.querySelectorAll("[data-reveal]").forEach((el) => {
           el.getAnimations?.().forEach((animation) => animation.cancel());
@@ -225,8 +304,7 @@
       });
     }
     videoDialog.addEventListener("close", () => {
-      modalScroll?.abort();
-      modalScroll = undefined;
+      releaseModalScroll();
       if (player) {
         player.pause();
         player.remove();
@@ -235,6 +313,7 @@
         player = undefined;
       }
       document.body.classList.remove("is-video-open");
+      modalChanged();
       syncPreview();
       videoDialog.dispatchEvent(new Event("film-state-change"));
     });
@@ -253,7 +332,7 @@
 
   syncPreview = () => {
     const enabled = !reduced.matches && !previewUnavailable && !siteMotionPaused;
-    const shouldPlay = enabled && previewInView && !document.hidden && !videoDialog.open && !previewPaused && !siteMotionPaused;
+    const shouldPlay = enabled && previewInView && !document.hidden && !document.querySelector("dialog[open]") && !previewPaused && !siteMotionPaused;
     previewToggle.hidden = !enabled;
     previewToggle.textContent = previewPaused ? "Включить превью" : "Пауза превью";
     if (!shouldPlay) {
@@ -308,15 +387,8 @@
     }, { threshold: 0.12 });
     // The three cinematic sections use reversible scroll state, not one-shot WAAPI.
     document.querySelectorAll("[data-reveal]").forEach((el) => {
-      if (!el.closest("#services,#session,#about")) reveal.observe(el);
+      if (!el.closest("#services,#session,#about,#reviews,#gift,#contact")) reveal.observe(el);
     });
-    const contact = document.querySelector(".contact");
-    const glowObserver = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      contact.classList.add("is-lit");
-      glowObserver.disconnect();
-    }, { threshold: 0.2 });
-    glowObserver.observe(contact);
     reduced.addEventListener("change", () => {
       if (!reduced.matches) return;
       document.querySelectorAll("[data-reveal]").forEach((el) => {

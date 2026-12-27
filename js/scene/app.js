@@ -219,7 +219,7 @@ export function createSceneApp({
   function onHostResize(size) {
     if (disposed) return;
     updateCameraAspect(size);
-    if (!renderingFrame && state.status === 'ready' && loop && !loop.running) requestRender();
+    if (!renderingFrame && state.status === 'ready' && loop && !loop.running && (!tuning?.website || sceneVisible)) requestRender();
   }
 
   function onContextLost() {
@@ -346,7 +346,7 @@ export function createSceneApp({
 
 
     // Visibility of the scene element inside the viewport.
-    if (typeof IntersectionObserver !== 'undefined') {
+    if (!tuning?.website && typeof IntersectionObserver !== 'undefined') {
       const io = new IntersectionObserver(
         (entries) => {
           const entry = entries[entries.length - 1];
@@ -492,15 +492,21 @@ export function createSceneApp({
     },
     setSuspended(value) {
       if (disposed) return;
+      if (suspended === Boolean(value)) return;
       suspended = Boolean(value);
       syncLoop();
       notify();
     },
     setVisible(value) {
       if (disposed) return;
+      if (sceneVisible === Boolean(value)) return;
       sceneVisible = Boolean(value);
       syncLoop();
       notify();
+    },
+    moveStage(target) {
+      if (disposed || !tuning?.website) return false;
+      return host.moveTo(target);
     },
     setManualTier(tier) {
       if (disposed) return false;

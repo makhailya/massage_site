@@ -13,11 +13,12 @@ export function videoEmphasis(progress) {
   return smoothStep((progress - .20) / .30) * (1 - smoothStep((progress - .75) / .25));
 }
 
-export function createContentMotion({ services, video, about }) {
+export function createContentMotion({ services, video, about, gift, reviews, contact }) {
   const life = new DisposableRegistry();
-  const sections = [[services, '--services-progress'], [video, '--video-progress'], [about, '--about-progress']].filter(([el]) => el);
+  const sections = [[services, '--services-progress'], [video, '--video-progress'], [about, '--about-progress'], [gift, '--gift-p'], [reviews, '--reviews-progress'], [contact, '--finale-progress']].filter(([el]) => el);
   const list = services?.querySelector('.price-list');
   const cards = [...(list?.children || [])];
+  const giftVisual=gift?.querySelector('.gift__visual');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
   let active = false;
   let frame = null;
@@ -35,6 +36,10 @@ export function createContentMotion({ services, video, about }) {
   }
 
   function resetPointer(card) {
+    if(card===giftVisual){
+      write(card,'--gift-rx','0deg');write(card,'--gift-ry','0deg');write(card,'--gift-shadow-x','10px');write(card,'--gift-light-x','50%');write(card,'--gift-light-y','50%');
+      return;
+    }
     write(card, '--card-tilt-x', '0deg');
     write(card, '--card-tilt-y', '0deg');
     write(card, '--card-light-x', '50%');
@@ -61,6 +66,7 @@ export function createContentMotion({ services, video, about }) {
     }
     for (const {el,key,p} of readings) {
       write(el,key,p.toFixed(5));
+      if(el===gift)write(giftVisual,key,p.toFixed(5));
       if (el === video) write(el,'--video-emphasis',videoEmphasis(p).toFixed(5));
       if (el === services) {
         cards.forEach((card,i) => write(card,'--card-reveal',smoothStep((p-.06-i*.065)/.30).toFixed(5)));
@@ -68,7 +74,13 @@ export function createContentMotion({ services, video, about }) {
     }
     if (lastCard && lastCard !== tilt?.card) resetPointer(lastCard);
     lastCard = tilt?.card || null;
-    if (tilt) {
+    if (tilt&&lastCard===giftVisual) {
+      write(lastCard,'--gift-rx',`${((.5-tilt.y)*16).toFixed(2)}deg`);
+      write(lastCard,'--gift-ry',`${((tilt.x-.5)*16).toFixed(2)}deg`);
+      write(lastCard,'--gift-shadow-x',`${(10+(.5-tilt.x)*14).toFixed(1)}px`);
+      write(lastCard,'--gift-light-x',`${(tilt.x*100).toFixed(1)}%`);
+      write(lastCard,'--gift-light-y',`${(tilt.y*100).toFixed(1)}%`);
+    } else if (tilt) {
       write(lastCard,'--card-tilt-x',`${((.5-tilt.y)*6).toFixed(2)}deg`);
       write(lastCard,'--card-tilt-y',`${((tilt.x-.5)*6).toFixed(2)}deg`);
       write(lastCard,'--card-light-x',`${(tilt.x*100).toFixed(1)}%`);
@@ -106,6 +118,14 @@ export function createContentMotion({ services, video, about }) {
     },{passive:true});
     life.addListener(list,'pointerleave',clearPointer,{passive:true});
     life.addListener(list,'pointercancel',clearPointer,{passive:true});
+  }
+  if(giftVisual){
+    life.addListener(giftVisual,'pointermove',event=>{
+      if(!active||!fine.matches||event.pointerType!=='mouse'||event.buttons)return;
+      point={card:giftVisual,x:event.clientX,y:event.clientY};queue();
+    },{passive:true});
+    life.addListener(giftVisual,'pointerleave',clearPointer,{passive:true});
+    life.addListener(giftVisual,'pointercancel',clearPointer,{passive:true});
   }
   life.addListener(fine,'change',clearPointer);
   if (typeof ResizeObserver !== 'undefined') {

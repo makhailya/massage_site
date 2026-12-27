@@ -152,6 +152,17 @@ export class SceneHost {
     return true;
   }
 
+  /** Transfer the existing canvas, never its GL context or GPU resources. */
+  moveTo(container) {
+    if (this._disposed || !container || container === this.container) return false;
+    this._resizeObserver?.unobserve(this.container);
+    this.container = container;
+    container.appendChild(this.canvas);
+    this._resizeObserver?.observe(container);
+    this.resize();
+    return true;
+  }
+
   /** Recompute pixel ratio after a quality change and apply shadow settings. */
   applyQuality(profile) {
     if (this._disposed || !profile) return false;

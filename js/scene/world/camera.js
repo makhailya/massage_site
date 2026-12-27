@@ -60,12 +60,17 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     fov: camera.fov,
   };
   let transition = null;
+  let finalePose = null, finaleProgress = 0;
 
   function isMobileFraming() {
     return currentMode === 'MOBILE' || aspect < 0.8 || (websiteMode && portraitWebsite);
   }
 
   function computePose(modeName = currentMode, p = progress) {
+    if (finalePose && websiteMode) {
+      const pose = finalePose(aspect, finaleProgress);
+      return {position:new THREE.Vector3(...pose.position), target:new THREE.Vector3(...pose.target), fov:pose.fov};
+    }
     const fov = MODE_FOV[modeName] ?? CAMERA.fov;
     const mobile = modeName === 'MOBILE' || (modeName === 'CINEMATIC' && (aspect < 0.8 || (websiteMode && portraitWebsite)));
     const center = frame.center;
@@ -159,7 +164,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
   }
 
   function ambientOffset(time) {
-    if (!motionEnabled || currentMode !== 'CINEMATIC' || orbitActive) return null;
+    if (finalePose || !motionEnabled || currentMode !== 'CINEMATIC' || orbitActive) return null;
     const cycle = CAMERA.ambientCycleSeconds;
     const theta = (Math.PI * 2 * time) / cycle;
     return {
@@ -343,7 +348,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
         current.position.y += offset.y;
         current.position.z += offset.z;
       }
-      if (websiteMode) applyPointer(dt);
+      if (websiteMode && !finalePose) applyPointer(dt);
       applyPose(current.position, current.target, current.fov);
     } else {
       elapsed += dt;
@@ -403,6 +408,14 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     setAspect,
     setComposition,
     setMode,
+    setFinalePose(pose, p = 0) {
+      if (pose !== finalePose) {
+        transition = null;
+        pointer.x = pointer.y = pointer.toX = pointer.toY = 0;
+      }
+      finalePose = pose;
+      finaleProgress = THREE.MathUtils.clamp(p,0,1);
+    },
     setProgress,
     setPointer,
     setWebsiteMode(enabled) {
