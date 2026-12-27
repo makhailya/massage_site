@@ -72,7 +72,12 @@ test('Zen Ritual contains four deterministic flattened stones', async () => {
       assert.ok(Math.abs(stone.minY) < 1e-3, `${stone.name} base must sit at y=0, got ${stone.minY}`);
       assert.ok(stone.size[0] > 0.3 && stone.size[1] > 0.15 && stone.size[2] > 0.25,
         `${stone.name} unexpected size ${stone.size}`);
-      assert.ok(stone.heightRatio >= 0.25 && stone.heightRatio <= 0.4,
+      // SPA-004B matches the broad, flatter base and chunkier small foreground
+      // stone in the approved reference; the two stacked upper forms keep the
+      // previous range. These are geometry constraints, not image-score claims.
+      const minRatio = stone.name === 'basalt-large' ? 0.23 : 0.25;
+      const maxRatio = stone.name === 'basalt-front' ? 0.43 : 0.4;
+      assert.ok(stone.heightRatio >= minRatio && stone.heightRatio <= maxRatio,
         `${stone.name} must be flattened, got height/width ${stone.heightRatio}`);
     }
     assert.ok(result[0].size[0] > result[1].size[0], 'middle stone must be narrower than the base');
@@ -539,7 +544,9 @@ test('material settings sanitize and droplets toggle rebuilds instances', async 
     }));
     assert.equal(sanitized.wetness, 1, 'wetness clamps to 1');
     assert.equal(sanitized.roughness, 0.2, 'roughness clamps to 0.2');
-    assert.equal(sanitized.basaltColor, '#242424', 'invalid color falls back');
+    const defaultColor = await page.evaluate(async () =>
+      (await import('/massage_site/js/scene/config.js')).MATERIAL_DEFAULTS.basaltColor);
+    assert.equal(sanitized.basaltColor, defaultColor, 'invalid color falls back to the configured default');
     assert.equal(sanitized.droplets, false);
     const withoutDrops = (await getState(page)).world;
     assert.equal(withoutDrops.droplets, 0, 'droplets must hide');
@@ -627,6 +634,73 @@ test('10 quality/composition cycles keep geometry and texture counts stable', as
     assert.equal(result.stats.invalidVertices, false);
     assert.equal(result.stats.boundingBoxOverlaps, 0);
     assert.ok(result.stats.contacts.length === 4);
+    assertNoErrors(errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test('shared procedural rock volume is deterministic and released by the last owning material', async () => {
+  const { context, page, errors } = await newInstrumentedContext(browser);
+  try {
+    // Use a non-3D document on the preview origin to isolate material lifetimes.
+    await page.goto(server.url('404.html'));
+    const result = await page.evaluate(async () => {
+      const { createBasaltMaterial, createSlateMaterial } =
+        await import('/massage_site/js/scene/world/materials.js');
+      const first = createBasaltMaterial();
+      const second = createSlateMaterial();
+      const volume = first.userData.procUniforms.uRockField.value;
+      const shared = volume === second.userData.procUniforms.uRockField.value;
+      const sample = Array.from(volume.image.data.slice(0, 64));
+      let disposed = 0;
+      volume.addEventListener('dispose', () => { disposed += 1; });
+      first.dispose();
+      first.dispose(); // repeated dispose must not double-release a shared texture
+      const afterOne = disposed;
+      second.dispose();
+      const afterBoth = disposed;
+      const fresh = createBasaltMaterial();
+      const recreated = fresh.userData.procUniforms.uRockField.value;
+      const different = recreated !== volume;
+      const deterministic = sample.every((value, i) => value === recreated.image.data[i]);
+      const dimensions = [recreated.image.width, recreated.image.height, recreated.image.depth];
+      fresh.dispose();
+      return { shared, afterOne, afterBoth, different, deterministic, dimensions };
+    });
+    assert.deepEqual(result, {
+      shared: true, afterOne: 0, afterBoth: 1, different: true,
+      deterministic: true, dimensions: [64, 64, 64],
+    });
+    assertNoErrors(errors);
+  } finally {
+    await context.close();
+  }
+});
+
+
+test('direct ORBIT link initializes a camera outside the stone group', async () => {
+  const { context, page, errors } = await newInstrumentedContext(browser);
+  try {
+    await page.goto(labUrl(server, 'quality=HIGH&camera=ORBIT&rotate=0'));
+    await waitForScene(page);
+    await page.waitForFunction(() => Boolean(window.__sceneLab.controls));
+    const framing = await page.evaluate(() => {
+      const app = window.__sceneLab.boot.app;
+      const state = app.world.cameraRig.getState();
+      const frame = app.world.stones.frame;
+      return {
+        orbit: state.mode,
+        distance: state.distance,
+        radius: frame.radius,
+        targetOffset: Math.hypot(...state.target.map((x, i) => x - frame.center.toArray()[i])),
+        controlsEnabled: window.__sceneLab.controls.enabled,
+      };
+    });
+    assert.equal(framing.orbit, 'ORBIT');
+    assert.ok(framing.distance > framing.radius * 1.5, 'initial camera must stay outside the composition');
+    assert.ok(framing.targetOffset < 0.01, 'direct orbit must rotate about the stone group');
+    assert.equal(framing.controlsEnabled, true);
     assertNoErrors(errors);
   } finally {
     await context.close();

@@ -247,3 +247,20 @@ Both produce readable small highlights at the tested macro pose; Fresnel is the 
 Compared with the saved SPA-004 ULTRA/DPR1 baseline (13 calls / 12 964 reported triangles), SPA-004A records 17 calls / 212 500 triangles. Scene scope and stone detail budgets differ, so this is a renderer-counter comparison, not a quality score or like-for-like performance regression.
 
 Browser suite: `node --test tests/browser/*.test.mjs` — 43/43 pass. Production package check and Scene Lab package check pass. Python checks used the existing main-checkout `.venv` interpreter against this worktree: `pytest -q` — 23 passed (one Starlette/httpx deprecation warning); `ruff check .` — clean. No dependencies were installed. Full artifacts: `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-004a/` (`SPA-004A_REPORT.md`, both JSON files, screenshots, three videos, review ZIP).
+
+## SPA-004B — художественное восстановление Zen Ritual (2026-12-27)
+
+Apple M4, Chromium headless ANGLE Metal, viewport 1280×800. rAF 144 интервала (~2,4 с), GPU `EXT_disjoint_timer_query_webgl2` — отдельные 12 валидных замеров host.render на профиль; не измерение физического iPhone, батареи или длительного нагрева. Сравнение со сводкой SPA-004A (другая длительность выборки, GPU timer ранее не измерялся).
+
+| DPR | Tier | FPS до → после | p95 rAF ms до → после | Треугольники до → после | GPU median/p95 ms |
+|---:|:---|---:|---:|---:|---:|
+| 1 | ULTRA | 60 → 60.00 | 18.6 → 17.3 | 212500 → 216852 | 3.937/6.662 |
+| 1 | HIGH | 59.9 → 60.00 | 18.6 → 17.4 | 129836 → 134188 | 4.110/13.325 |
+| 1 | MEDIUM | 60 → 60.00 | 18.5 → 17.3 | 56268 → 60620 | 2.675/10.829 |
+| 1 | LOW | 60 → 60.00 | 18.6 → 17.4 | 25956 → 30308 | 6.857/10.977 |
+| 2 | ULTRA | 60 → 60.00 | 18.6 → 17.2 | 212500 → 216852 | 9.239/16.732 |
+| 2 | HIGH | 60.1 → 60.00 | 18.5 → 17.4 | 129836 → 134188 | 8.748/12.185 |
+| 2 | MEDIUM | 60 → 60.00 | 18.6 → 17.2 | 56268 → 60620 | 7.281/8.191 |
+| 2 | LOW | 60 → 60.01 | 18.5 → 17.2 | 25956 → 30308 | 6.548/6.904 |
+
+17 draw calls, 10 геометрий и 6 текстур (ранее 10/5); общий 64³ RGBA volume с mip ~1,14 МиБ номинально, без сетевой загрузки. DPR cap / pixel budget сохранены (ULTRA/DPR2 4 096 000 px). JS сцены и Three.js с OrbitControls: 2 335 209 → 2 341 024 байт raw, gzip файлов 473 282 → 475 699 байт; локальный несжатый transfer Chromium ~2,39 МБ. Production побайтно прежний. Все 45 browser tests (включая 12 dispose-циклов, 10 tier/composition-циклов, новый shared volume и direct ORBIT), 23 pytest, Ruff, оба упаковочных валидатора — PASS. Итоговый `performance.json`, `browser-qa.json`, рендеры/видео и отчёт — в архиве SPA-004B. Изменение ORBIT сделано после замеров CINEMATIC, путь CINEMATIC и остальные визуальные настройки не изменились; отдельная финальная проверка ORBIT и видео выполнены.

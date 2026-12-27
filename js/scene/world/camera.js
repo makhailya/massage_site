@@ -69,7 +69,16 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     const target = new THREE.Vector3().copy(center);
     let dir;
     let radius = frame.radius;
+    // The full-bleed 16:9 art direction needs extra side margin as the
+    // desktop viewport approaches 16:10 or a square tablet.
+    const reframe = THREE.MathUtils.clamp((1.77 / aspect) ** 2.15, 1, 1.65);
 
+    // Orbit starts on a centered, fully framed overview, not the tighter
+    // asymmetrical cinematic pose (the controls rotate around this target).
+    if (modeName === 'ORBIT') {
+      dir = directionFromOffset(CAMERA.desktopOffset);
+      return { position: target.clone().addScaledVector(dir, fitDistance(radius * 1.12, fov, aspect)), target, fov };
+    }
     if (modeName === 'DETAIL') {
       target.copy(frame.detailPoint);
       dir = directionFromOffset(CAMERA.detailOffset);
@@ -89,13 +98,14 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
       dir = directionFromOffset(CAMERA.mobileOffset);
       // Portrait screens fit by width: use less headroom and lift the group so the
       // stones sit above centre, with warm backdrop in the upper frame.
-      radius *= 0.9;
-      target.y += 0.22;
+      radius *= currentComposition === 'zen-stack' ? 0.76 : 0.9;
+      target.y += currentComposition === 'zen-stack' ? 0.57 : 0.22;
     } else {
       dir = directionFromOffset(CAMERA.desktopOffset);
       if (currentComposition === 'zen-stack') {
         // Keep the ritual to the right of the page's future text column.
-        target.x -= 1.9;
+        target.x -= Math.min(1.19, Math.max(0.43, aspect * 0.625)) * reframe + 0.11*THREE.MathUtils.smoothstep(reframe,1.0,1.25);
+        target.y += 0.21;
       } else if (currentComposition === 'editorial-hero') {
         target.x -= 0.78;
         radius += 0.78;
@@ -103,7 +113,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     }
     const margin = mobile ? 1.0 : 1.06;
     let baseDistance = fitDistance(radius * margin, fov, aspect);
-    if (!mobile && currentComposition === 'zen-stack') baseDistance *= 0.92;
+    if (!mobile && currentComposition === 'zen-stack') baseDistance *= 0.643 * reframe;
     const dolly = 1 + (0.5 - THREE.MathUtils.clamp(p, 0, 1)) * 0.16;
     const position = target.clone().addScaledVector(dir, baseDistance * dolly);
     target.y += (THREE.MathUtils.clamp(p, 0, 1) - 0.5) * 0.1;
@@ -165,6 +175,12 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
       current.position.copy(goal.position);
       current.target.copy(goal.target);
       current.fov = goal.fov;
+      // Initial ORBIT deep links have no previous cinematic camera pose.
+      // Apply the resolved frame before OrbitControls takes over updates.
+      if (currentMode === 'ORBIT') {
+        orbitTarget.copy(goal.target);
+        applyPose(current.position, current.target, current.fov);
+      }
       return;
     }
     if (currentMode !== 'ORBIT') beginTransition(false);

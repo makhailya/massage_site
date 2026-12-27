@@ -38,7 +38,7 @@ export const CAMERA = deepFreeze({
   far: 80,
   transitionSeconds: 1.15,
   ambientCycleSeconds: 24,
-  desktopOffset: [-0.12, 0.3, 1],
+  desktopOffset: [-0.06, 0.235, 1],
   mobileOffset: [0.05, 0.24, 1],
   detailOffset: [0.55, 0.28, 1],
   topOffset: [0.001, 1, 0.22],
@@ -68,11 +68,11 @@ export const LIGHTING_DEFAULTS = deepFreeze({
 });
 
 export const MATERIAL_DEFAULTS = deepFreeze({
-  basaltColor: '#242424',
-  roughness: 0.62,
+  basaltColor: '#393b3e',
+  roughness: 0.69,
   wetness: 0.55,
-  relief: 0.34,
-  mineral: 0.38,
+  relief: 0.96,
+  mineral: 0.67,
   droplets: true,
   dropletMode: 'fresnel',
 });

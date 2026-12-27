@@ -10,7 +10,7 @@ import {
 import { safeDispose } from '../core/lifecycle.js';
 import { createLighting } from './lighting.js';
 import { createCameraRig } from './camera.js';
-import { createSlateMaterial, updateSlateMaterial } from './materials.js';
+import { createSlateMaterial, setContactPads, updateSlateMaterial } from './materials.js';
 import { createStoneField } from './stones.js';
 
 const BACKGROUND_HEX = 0x100e0c;
@@ -76,9 +76,9 @@ function createBackdropTexture() {
   ctx.fillStyle = air;
   ctx.fillRect(0, 0, size, size);
 
-  const glow = ctx.createRadialGradient(size * 0.73, size * 0.39, size * 0.02, size * 0.73, size * 0.39, size * 0.48);
-  glow.addColorStop(0, 'rgba(98, 62, 33, 0.62)');
-  glow.addColorStop(0.38, 'rgba(52, 35, 22, 0.44)');
+  const glow = ctx.createRadialGradient(size * 0.84, size * 0.51, size * 0.02, size * 0.84, size * 0.51, size * 0.48);
+  glow.addColorStop(0, 'rgba(112, 64, 29, 0.68)');
+  glow.addColorStop(0.38, 'rgba(64, 39, 20, 0.46)');
   glow.addColorStop(0.76, 'rgba(23, 19, 15, 0.22)');
   glow.addColorStop(1, 'rgba(16, 14, 12, 0)');
   ctx.fillStyle = glow;
@@ -100,14 +100,21 @@ function slateRadius(angle) {
   return 1
     + Math.sin(angle * 3 + 0.42) * 0.082
     + Math.sin(angle * 5 - 1.16) * 0.048
-    + Math.cos(angle * 9 + 0.74) * 0.022;
+    + Math.cos(angle * 9 + 0.74) * 0.022
+    + Math.sin(angle*29+1.6)*.008 + Math.cos(angle*71)*.004;
+}
+
+function slateEdgeHeight(angle) {
+  return -.032 + .019*Math.sin(13*angle) + .008*Math.cos(31*angle+.7)
+    + .005*Math.sin(79*angle);
+
 }
 
 function createSlateTopGeometry() {
-  const segments = 64;
-  const halfWidth = 2.12;
-  const halfDepth = 1.42;
-  const ringScales = [0.2, 0.43, 0.7, 1.0];
+  const segments = 192;
+  const halfWidth = 2.77;
+  const halfDepth = 1.66;
+  const ringScales = [0.2, 0.43, 0.7, 0.88, 0.982, 1.0];
   const positions = [0, 0, 0];
   const indices = [];
   let minRadius = Infinity;
@@ -119,7 +126,7 @@ function createSlateTopGeometry() {
       const radius = slateRadius(angle);
       const x = Math.cos(angle) * radius * halfWidth * scale;
       const z = Math.sin(angle) * radius * halfDepth * scale;
-      positions.push(x, 0, z);
+      positions.push(x, (slateEdgeHeight(angle)+0.029) * THREE.MathUtils.smoothstep(scale,0.70,1.0) - .029*THREE.MathUtils.smoothstep(scale,.982,1.), z);
       if (scale === 1) {
         const normalizedRadius = Math.hypot(x / halfWidth, z / halfDepth);
         minRadius = Math.min(minRadius, normalizedRadius);
@@ -158,18 +165,19 @@ function createSlateTopGeometry() {
 }
 
 function createSlateBandGeometry({ yTop, yBottom, scaleTop, scaleBottom }) {
-  const segments = 64;
-  const halfWidth = 2.12;
-  const halfDepth = 1.42;
+  const segments = 192;
+  const halfWidth = 2.77;
+  const halfDepth = 1.66;
   const positions = [];
   const indices = [];
   for (const [y, scale] of [[yTop, scaleTop], [yBottom, scaleBottom]]) {
     for (let i = 0; i < segments; i += 1) {
       const angle = (i / segments) * Math.PI * 2;
-      const radius = slateRadius(angle);
+      const cut = Math.sin(angle*37+0.9) * 0.008 + Math.cos(angle*17) * 0.011;
+      const radius = slateRadius(angle) + (-y * 7.5) * cut;
       positions.push(
         Math.cos(angle) * radius * halfWidth * scale,
-        y,
+        y + slateEdgeHeight(angle) * (1.0 + 2.0*y),
         Math.sin(angle) * radius * halfDepth * scale,
       );
     }
@@ -218,10 +226,22 @@ export function createHeroScene({
   scene.add(root);
 
   const groundGeometry = new THREE.PlaneGeometry(120, 120, 1, 1);
-  const groundMaterial = new THREE.ShadowMaterial({
-    color: 0x050607,
-    opacity: 0.24,
+  // Dry dark studio floor, not a water surface. Its grazing highlights give
+  // the slab weight; alpha falls to zero before the distant horizon.
+  const groundMaterial = new THREE.MeshStandardMaterial({
+    color: 0x23201c, roughness: 0.63, metalness: 0, transparent: true, depthWrite: false,
   });
+  groundMaterial.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>',
+      '#include <common>\nvarying vec3 vStageFloor;').replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvStageFloor = (modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
+      '#include <common>\nvarying vec3 vStageFloor;').replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 p = (vStageFloor.xz-vec2(.3,0.)) / vec2(5.4,5.1);
+      float dist = dot(p,p);
+      diffuseColor.a = .36*exp(-dist*1.90);
+      diffuseColor.rgb *= mix(.24,1.,smoothstep(.59,1.42,length(p*2.8)));`);
+  };
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.name = 'surrounding-ground';
   ground.rotation.x = -Math.PI / 2;
@@ -232,13 +252,13 @@ export function createHeroScene({
   const slateTopGeometry = createSlateTopGeometry();
   const slateGeometries = [
     slateTopGeometry,
-    createSlateBandGeometry({ yTop: 0, yBottom: -0.085, scaleTop: 1, scaleBottom: 0.967 }),
-    createSlateBandGeometry({ yTop: -0.085, yBottom: -0.18, scaleTop: 0.967, scaleBottom: 0.93 }),
+    createSlateBandGeometry({ yTop: 0, yBottom: -0.075, scaleTop: 1, scaleBottom: 1.003 }),
+    createSlateBandGeometry({ yTop: -0.075, yBottom: -0.16, scaleTop: 1.003, scaleBottom: 0.976 }),
   ];
   const slateMaterials = [
-    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x0d0f10, baseColor: 0x040506, roughness: 0.9 }),
-    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x090a0b, baseColor: 0x030405, roughness: 0.92 }),
-    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x060708, baseColor: 0x020304, roughness: 0.94 }),
+    createSlateMaterial({ wetness: material.wetness * 0.93, baseColor: 0x27282a, roughness: 0.74 }),
+    createSlateMaterial({ wetness: material.wetness * 0.93, baseColor: 0x323134, roughness: 0.78 }),
+    createSlateMaterial({ wetness: material.wetness * 0.93, baseColor: 0x2d3031, roughness: 0.77 }),
   ];
   const slate = new THREE.Group();
   slate.name = 'layered-slate-stage';
@@ -274,6 +294,7 @@ export function createHeroScene({
   }
 
   function syncFocus() {
+    for (const mat of slateMaterials) setContactPads(mat,stones.stones);
     const frame = stones.frame;
     lights.setFocus({
       center: new THREE.Vector3(frame.center.x, Math.max(0.25, frame.center.y), frame.center.z),
@@ -326,7 +347,7 @@ export function createHeroScene({
     if (disposed) return getMaterial();
     material = sanitizeMaterial(next, material);
     stones.applyMaterial(material);
-    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.18);
+    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.93);
     return getMaterial();
   }
 
@@ -374,7 +395,7 @@ export function createHeroScene({
     applyToneMapping();
     stones.applyMaterial(material);
     stones.reset();
-    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.18);
+    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.93);
     cameraRig.reset({ immediate: true });
   }
 

@@ -2,10 +2,9 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { COMPOSITIONS, MATERIAL_DEFAULTS, isComposition } from '../config.js';
 import { safeDispose } from '../core/lifecycle.js';
-import { createBasaltMaterial, createWaterLensMaterial, updateBasaltMaterial } from './materials.js';
+import { createBasaltMaterial, setContactPads, createWaterLensMaterial, updateBasaltMaterial } from './materials.js';
 
-/** LOD mapping: quality tier segments -> icosahedron subdivision detail.
- * PolyhedronGeometry yields 20*(detail+1)^2 faces, so tiers map 180/320/500/720 triangles. */
+/** Vertical segment count for each horizontal LOD. */
 function detailForSegments(segments) {
   return Math.max(8, Math.round(segments * 0.61));
 }
@@ -66,21 +65,21 @@ function mulberry32(seed) {
   };
 }
 
-/** Stone definitions: five individual basalt forms with their own seeds and proportions. */
+/** Stone definitions: four individual basalt forms with their own seeds and proportions. */
 export const STONE_DEFS = Object.freeze([
-  { name: 'basalt-large', seed: 11.37, dims: [1.34, 0.44, 0.98] },
-  { name: 'basalt-medium', seed: 23.71, dims: [1.02, 0.35, 0.73] },
-  { name: 'basalt-small', seed: 37.19, dims: [0.72, 0.27, 0.52] },
-  { name: 'basalt-front', seed: 51.93, dims: [0.47, 0.18, 0.36] },
+  { name: 'basalt-large', seed: 11.37, dims: [1.54, 0.42, 0.99] },
+  { name: 'basalt-medium', seed: 23.71, dims: [1.09, 0.34, 0.73] },
+  { name: 'basalt-small', seed: 37.19, dims: [0.75, 0.27, 0.52] },
+  { name: 'basalt-front', seed: 51.93, dims: [0.47, 0.21, 0.36] },
 ]);
 
 /** Composition layouts: [x, z, rotationY] for each stone in STONE_DEFS order. */
 export const COMPOSITION_LAYOUTS = Object.freeze({
   'zen-stack': [
     [0, 0, 0.12],
-    [-0.06, -0.02, -0.24],
-    [0.01, -0.03, 0.22],
-    [1.84, 0.96, -0.35],
+    [0.11, -0.045, -0.24],
+    [0.23, -0.055, 0.22],
+    [1.04, 1.05, -0.42],
   ],
   'natural-spa': [
     [-0.42, -0.08, 0.2],
@@ -132,7 +131,7 @@ function buildUniqueSphere(widthSegments, heightSegments) {
 
 /**
  * Build one deterministic, asymmetric volcanic stone.
- * The mesh is generated from an icosphere with seeded FBM lobes, planar facet cuts
+ * The mesh is generated from a welded latitude/longitude sphere with seeded FBM lobes, planar facet cuts
  * and a compressed flat base; geometry is baked in world units with base at y = 0.
  */
 export function createStoneGeometry(def, segments) {
@@ -156,11 +155,15 @@ export function createStoneGeometry(def, segments) {
 
     const broad = fbm3(dx * 1.2 + seed[0], dy * 1.2 + seed[1], dz * 1.2 + seed[2], 3);
     const lobes = fbm3(dx * 2.4 + seed[2], dy * 2.4 + seed[0], dz * 2.4 + seed[1], 2);
-    const radius = THREE.MathUtils.clamp(1 + broad * 0.095 + lobes * 0.045, 0.84, 1.16);
+    const radius = THREE.MathUtils.clamp(1 + broad * 0.07 + lobes * 0.022, 0.84, 1.16);
 
     const x = dx * radius * sx + Math.sin(dy * 2.1 + seed[0]) * sx * 0.024;
     const z = dz * radius * sz + Math.sin(dx * 2.3 + seed[2]) * sz * 0.018;
-    const rawY = dy * radius * sy;
+    // Gently flatten the crown and roll over the shoulder, rather than a ball
+    // squeezed between two planes. The seed bends each longitudinal profile.
+    const crown = Math.sign(dy) * Math.pow(Math.abs(dy), 0.80);
+    const tilt = def.name === 'basalt-front' ? 0.45 : .03+.025*Math.sin(seed[1]);
+    const rawY = (crown * radius + dx*tilt*(1.-dy*dy)*THREE.MathUtils.smoothstep(dy,-.72,-.05)) * sy;
     const baseBlend = THREE.MathUtils.smoothstep(dy, -0.96, -0.72);
     const y = THREE.MathUtils.lerp(-sy * 0.78, rawY, baseBlend);
 
@@ -475,6 +478,7 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       }
     }
     layoutStats = { contacts, intersections };
+    setContactPads(basalt, stones.map(e => e.mesh));
     buildDropletCandidates();
     updateDroplets();
     return frame;
@@ -489,7 +493,13 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       for (let i = 0; i < pos.count; i += 1) {
         tmpNormal.fromBufferAttribute(normal, i);
         const y = pos.getY(i);
-        if (tmpNormal.y > 0.35 && y > top * 0.38) {
+        if (tmpNormal.y > 0.21 && y > top * 0.40) {
+          tmpPos.fromBufferAttribute(pos,i).applyMatrix4(entry.mesh.matrixWorld);
+          // Omit permanently buried points and favor surfaces visible from the hero lens.
+          if (tmpPos.z < entry.mesh.position.z + entry.def.dims[2] * .06) continue;
+          if (stones.some(other => other.seatedOn === entry.def.name &&
+            ((tmpPos.x - other.mesh.position.x)/(other.def.dims[0]*.91))**2 +
+            ((tmpPos.z - other.mesh.position.z)/(other.def.dims[2]*.91))**2 < 1)) continue;
           candidates.push(i);
         }
       }
@@ -519,7 +529,8 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       const size = entry.geometry.boundingBox.getSize(new THREE.Vector3());
       return {
         entry,
-        weight: Math.max(0.1, size.x * size.z),
+        weight: Math.max(0.56, size.x * size.z) ** 0.68,
+        chosen: [],
         indexes: [...entry.dropCandidates],
       };
     });
@@ -540,7 +551,14 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
           break;
         }
       }
-      const candidateSlot = Math.floor(rnd() * selected.indexes.length);
+      const positions = selected.entry.geometry.attributes.position;
+      let candidateSlot = 0;
+      for (let k=0;k<12;k++) {
+        candidateSlot = Math.floor(rnd() * selected.indexes.length);
+        tmpPos.fromBufferAttribute(positions, selected.indexes[candidateSlot]);
+        if (selected.chosen.every(other => tmpPos.distanceToSquared(other) > .010)) break;
+      }
+      selected.chosen.push(tmpPos.clone());
       const index = selected.indexes[candidateSlot];
       selected.indexes[candidateSlot] = selected.indexes[selected.indexes.length - 1];
       selected.indexes.pop();
@@ -551,11 +569,11 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       tmpNormal.fromBufferAttribute(normal, index).normalize();
       tmpPos.applyMatrix4(entry.mesh.matrixWorld);
       tmpNormal.transformDirection(entry.mesh.matrixWorld).normalize();
-      const baseRadius = 0.016 + rnd() * 0.022;
-      const lensHeight = baseRadius * (0.3 + rnd() * 0.14);
+      const baseRadius = 0.010 + 0.048 * rnd() ** 1.35;
+      const lensHeight = baseRadius * (0.43 + rnd() * 0.31);
       tmpQuat.setFromUnitVectors(up, tmpNormal);
-      tmpPos.addScaledVector(tmpNormal, baseRadius * 0.06);
-      tmpScale.set(baseRadius, lensHeight, baseRadius);
+      tmpPos.addScaledVector(tmpNormal, -baseRadius * 0.065);
+      tmpScale.set(baseRadius * (0.86 + .28*rnd()), lensHeight, baseRadius);
       tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
       droplets.setMatrixAt(i, tmpMatrix);
     }
