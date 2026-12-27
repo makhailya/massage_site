@@ -399,3 +399,15 @@ Lighthouse 13.8.0, Chrome headless ANGLE Metal, по пять независим
 Мобильные прогоны 73/99/98/99/100, TBT 1654/144,5/156,5/96/90,5 ms; первый холодный выброс сохранён, его длинная задача атрибутирована hero-motion.js, остальные в штатном диапазоне. Desktop 100 во всех пяти. Медианы выполняют цель 95+/TBT <150 ms без UA-фильтрации и искусственного отключения 3D. Внешняя сеть/физическое устройство не измерялись.
 
 GPU M4 ANGLE Metal, 48 timer queries: 1280×800 DPR1/2 ULTRA ~60 FPS, p95 12,91/12,03 ms; mobile 390×844 и 430×932 MEDIUM ~30 FPS, p95 5,19/8,52 ms. Без изменения baked stone layout, PMREM, shader/camera или профилей. Один event-driven rAF для всей содержательной анимации, без дополнительных WebGL-контекстов.
+
+
+## SPA-015–017 — cinematic finale (2026-12-27)
+
+Lighthouse 13.8, 5 независимых mobile + 5 desktop Chrome headless M4 ANGLE Metal. Все 10 отчётов, trace и devtoolslog сохранены. Mobile Perf 97/99/99/100/99, TBT 182/105,5/97/91/115 ms; Desktop Perf 100 во всех, TBT 0 во всех. Холодный выброс SPA-014 (73, 1654 ms) не повторился в выборке, но это не доказывает невозможность повторения.
+
+| Профиль | Performance | TBT ms | LCP ms | CLS | A11y / BP / SEO |
+|---|---:|---:|---:|---:|---:|
+| Mobile | 99 → 99 | 144,5 → 105,5 | 1051,90 → 1051,92 | 0 → 0 | 100 / 100 / 100 |
+| Desktop | 100 → 100 | 0 → 0 | 282,05 → 282,12 | 0 → 0 | 100 / 100 / 100 |
+
+GPU timer M4 ANGLE Metal, 48 валидных замеров на stage/profile; Hero→Finale p95 (мс): desktop 1280×800 DPR1 ULTRA 10,82→9,22; DPR2 12,79→12,24; mobile 390×844 DPR2 MEDIUM 6,12→4,79, 430×932 DPR3 6,94→5,47. Кадровый бюджет ~60/30 FPS. Один canvas переносится, вне stage loop не работает; 10 циклов 24/8 geometry/texture, 18 programs, 1 active context без роста. Пакет 72→75 файлов, 7 365 933→7 444 535 B, JS gzip 502 731→505 356 B; два новых оптимизированных WebP 56 880 B суммарно. 90/90 browser, 23/23 pytest, Ruff clean. Внешняя сеть/физический iPhone и длительный thermal benchmark не проверены. Артефакты в ~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-017/.
