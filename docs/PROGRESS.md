@@ -1,6 +1,6 @@
 # Прогресс разработки
 
-Обновлено: 2026-12-27, SPA-007 термальная атмосфера реализована в feature-ветке.
+Обновлено: 2026-12-27, SPA-008–011 интеграция Zen Ritual в production-пакет feature-ветки.
 
 ## Состояние
 
@@ -17,7 +17,8 @@
 - **SPA-004B:** реализована на базе `d67001b`, проверена локально; мердж/push/deploy запрещены до отдельного решения.
 - **SPA-005/006:** база `5324de9187435308ee14b6ff8ff5c62b6e1bd10c`; Living Flame & Water, локальная ветка, production неизменён.
 - **SPA-007:** база 647c5ff802ab72c3c42a4f6afe7c7e9cc0b95574, три пространственных слоя пара, preset и ранний pointer interaction.
-- **Следующая задача:** визуальная приёмка SPA-007 владельцем; SPA-008 не начинали.
+- **SPA-008–011:** база `9a96846`, runtime commit `b459b4b87eadf6ab80c1a65e588f4761e75a0173`; интеграция в реальный Hero, локальная ветка, без push/merge/deployment.
+- **Следующая задача:** визуальная приёмка SPA-011 владельцем; SPA-012 не начинали.
 
 ## Завершено
 
@@ -51,6 +52,8 @@
   - Артефакты и фактические GPU/rAF измерения: `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-006/`. Подробности и caveats в PERFORMANCE.md/SPA-006_REPORT.md. Визуал не фото-идентичен: воск и отражения процедурные, пар специально отсутствует.
 
 - **SPA-007 (2026-12-27):** GPT-6.2-Astra, несколько художественных итераций и реальные последовательности кадров, пространственные деформируемые оболочки и ограниченные аналитические лобы; общая R8 32³ noise tile, shared FlameState, три слоя hot stone / thermal water / ambient haze. Основной агент: контракты, presets/URL/JSON, QualityManager integration, STEAM detail, отдельные hit-test событий, pause/visibility/context restore, проверка 6 targeted tests и полный regression 56/56 browser + 23/23 pytest, Ruff. Рекомендуется NATURAL; для воды THERMAL + WATER. SPA-006 художественно не менялся, baseline при steam=0 и зафиксированном нулевом времени совпал пиксель-в-пиксель (0/1 573 352). Все 8 tier/DPR ~60 FPS, GPU p95 10,62–13,91 мс; HIGH/DPR2 off→all +1,93 median/+1,73 p95 мс. Полные замеры/QA в PERFORMANCE.md и внешнем отчёте. Артефакты: ~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-007/. 12/12 preview URL HTTP200/ready; Mac 127.0.0.1:8158, LAN 192.168.3.244:8159 до 23:04 (27 декабря, UTC+5), физический iPhone не проверен. Шесть MP4 H.264 без аудио, полный ZIP и lite. Production не изменён.
+
+- **SPA-008–011 (2026-12-27):** Astra 6.2: самостоятельная мобильная композиция, кадрирование реальной сцены, оптимизированные responsive WebP и JPEG fallback, типографика, навигация, чистые камеры и художественная интеграция без растений/лишних частиц. Основной агент: нативный ScrollController, раздельные scroll/ambient/pointer/reveal, NATURAL после ~5,6 с, единая пауза, отложенная инициализация/компиляция, ограничение мобильного профиля и частоты, fallback, packaging. Старый Canvas-пар удалён. H1 и все 34 href сохранены. Scene Lab остаётся отдельной сборкой. Финальный регресс 66/66 browser + 23/23 pytest, Ruff clean; axe 0 нарушений, 14/14 preview URL; GPU p95 8,16–11,48 ms. Lighthouse median Performance mobile 78/desktop 73, A11y/BP/SEO 100, CLS 0: целевой TBT и Performance не достигнуты, релизный барьер открыт. См. PERFORMANCE.md и SPA-011_REPORT.md; визуальная приёмка ещё впереди.
 
 ## Проверки SPA-003/SPA-004A (исторический итог)
 

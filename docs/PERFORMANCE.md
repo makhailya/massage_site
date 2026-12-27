@@ -343,3 +343,27 @@ Apple M4, Chromium ANGLE Metal, viewport 1280×800; принятая SPA-006 647
 При включении всех эффектов с кругами воды подтверждены 3 активных ripple, с интерактивом пара 2 активных события и 4 принятых события. Абляции не следует складывать или вычитать как точные издержки из-за вариативности GPU. Рекомендация NATURAL; THERMAL для WATER detail. LOW сохраняет пар меньшим числом оболочек и ячеек; STATIC/reduced-motion fallback.
 
 Полная регрессия 56 browser tests + 23 pytest, Ruff, production packaging и Scene Lab check_site.py — PASS. Production побайтно совпадает с SPA-006. Строгий frozen контроль при flame/water time=0 и steam=0 (1672×941): 0 изменённых пикселей из 1 573 352, max channel delta=0. Проверены реальные mouse/touch, отсутствие смешивания событий с ripple, progress=0 без обратного времени, пауза, context restore, буфер и стабильность ресурсов. Артефакты: ~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-007/; сырые данные performance.json. Проверены шесть MP4 H.264 (27/10/10/10/10/20 с, 25 FPS записи, без аудио); 12 preview URL HTTP200 + ready, .git/config HTTP404.
+
+## SPA-011 — реальный Hero в статическом пакете (2026-12-27)
+
+Lighthouse 13.8.0, Chrome headless с включённым WebGL (ANGLE Metal), по три независимых прогона каждого профиля до и после. Сравнение со статическим production-пакетом SPA-004B (его публичный HTML/CSS оставался неизменным до SPA-011). Медианы:
+
+| Профиль | Performance до → после | Accessibility | Best Practices | SEO | LCP до → после | CLS | TBT до → после |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Mobile | 100 → 78 | 100 | 100 | 100 | 1502 → 902 ms | 0 | 0 → 992 ms |
+| Desktop | 100 → 73 | 100 | 100 | 100 | 462 → 326 ms | 0 | 0 → 848 ms |
+
+Бюджет Performance ≥85/TBT <150 ms не достигнут. Пилотная мобильная инициализация на ULTRA давала 70 и ~11,4 с TBT; мобильный старт MEDIUM, ограничение 30 fps и разделение инициализации/compileAsync дали 75–79 в пилотах. Финальные мобильные прогоны 72/78/79; desktop 73/73/72. Это не production-release gate. Длинная задача в `scene/app.js` при первом создании/компиляции мира — основная причина; постоянный рендер не является узким местом на M4. Дальнейшее профилирование PMREM/geometry/shader startup и проверка на реальных мобильных устройствах необходимы до публикации.
+
+Chromium headless **ANGLE Metal Apple M4**, именно текущий production-пакет, AUTO, 5 с CPU/rAF pacing, 48 валидных GPU timer query на профиль (включая reflection pass):
+
+| Viewport / DPR | Tier / render DPR | rAF/render FPS | CPU pacing p95, ms | GPU p95, ms | Draw calls | Triangles |
+|---|---|---:|---:|---:|---:|---:|
+| 1280×800 / 1 | ULTRA / 1 | 60,0 | 18,2 | 11,48 | 27 | 255670 |
+| 1280×800 / 2 | ULTRA / 2 | 60,0 | 17,9 | 11,44 | 27 | 255670 |
+| 390×844 / 2 | MEDIUM / 1,5 | 30,0 | 34,7 | 8,16 | 27 | 72122 |
+| 430×932 / 3 | MEDIUM / 1,5 | 30,0 | 34,6 | 8,39 | 27 | 72122 |
+
+Мобильный профиль использует аналитические отражения вместо PLANAR и ограничивает render cadence, не скрывает реальную сцену. Мобильный viewport/DPR эмулирован на M4, не является измерением физического телефона. Сырые метрики и все 12 Lighthouse JSON — в `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-011/`.
+
+Размер публичного пакета 4,65 → 7,33 MB (включая существующее видео/медиа); scene/vendor runtime 2,36 MB raw, ~491 KB gzip JS. Responsive WebP 25–72 KB (один подходящий вариант), JPEG fallback 119 KB. Холодная HTTP-загрузка на локальном сервере без сжатия, после готовности Hero: 2,53–2,58 MB transferSize; это не измерение сети посетителя, gzip возможен на хостинге. Полное intro-видео не загружается до нажатия. A11y Lighthouse 100/100, axe 0 нарушений на 1280×800 и 390×844 (по 2 incomplete требуют ручной оценки).

@@ -244,3 +244,12 @@ assets/{models,textures,env}/   # только локальные лицензи
 3. **SPA-011 интеграция:** как существующая кнопка `Остановить анимацию` (пар) и пауза превью видео будут связаны с общей паузой; нужна ли отдельная кнопка паузы 3D.
 4. **Бюджет загрузки:** Three.js 0.188.0 в официальной сборке занимает ~2,1 МБ raw / ~433 КБ gzip (`three.module.js` + `three.core.js`); момент и условия динамической загрузки на production нужно подтвердить в SPA-011.
 5. **Публикация:** решение о merge/deploy в `main` остаётся за владельцем.
+
+
+## Реализация SPA-008–011 (2026-12-27)
+
+- `js/hero-motion.js` связывает DOM, `core/scroll.js` и существующий `bootScene`. Геометрия hero/services → clamp 0..1, пассивные слушатели и ResizeObserver. Без GSAP, перехвата wheel/touch, pin или snap. CameraRig использует обратимую website pose; ambient simulation независима от направления, pointer ограничен 2,406°/1,203°.
+- HTML-first: responsive picture, текст и CTA доступны до JS. Один canvas за HTML, WebGL-модуль загружается в idle после load только при видимом Hero; прямые нижние якоря не запускают сцену. Первый успешный кадр → CSS crossfade. Ошибки импорта/шейдера/context lost → poster. STATIC (`?static=1`), Save-Data и reduced motion не загружают 3D автоматически.
+- На узких/coarse-touch экранах старт не выше MEDIUM, рендер около 30 fps с адаптацией вниз; desktop сохраняет прежнюю автостратегию. Website-инициализация отдаёт управление браузеру между созданием host/world и асинхронной компиляцией. Scene Lab сохраняет исходный синхронный API SceneApp.
+- Общая MotionController-пауза управляет сценой, CSS и автоматическим видео-превью; открытие вручную запущенного фильма временно приостанавливает WebGL. IntersectionObserver, visibilitychange, pagehide/pageshow и lifecycle освобождают или удерживают ресурсы по контракту D-019.
+- `package_site.py` теперь включает явный runtime allowlist сцены, Three.js с MIT LICENSE и постеры, но не README Three.js, OrbitControls и dev/**. `package_scene_lab.py` добавляет только лабораторию и OrbitControls. Публичный subpath неизменён; feature не опубликована.
