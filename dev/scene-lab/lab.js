@@ -20,6 +20,17 @@ const statusEl = document.getElementById('status');
 const fallbackEl = document.getElementById('fallback');
 const hudEl = document.getElementById('hud');
 const messageEl = document.getElementById('lab-message');
+const comparisonSelect = document.getElementById('compare-mode');
+const referenceInput = document.getElementById('reference-file');
+const referenceLayer = document.getElementById('reference-layer');
+const referenceImage = document.getElementById('reference-image');
+const referenceEmpty = document.getElementById('reference-empty');
+const referenceOpacity = document.getElementById('reference-opacity');
+const referenceOpacityValue = document.getElementById('reference-opacity-value');
+let referenceObjectUrl = null;
+const pendingReferenceUrls = new Set();
+const activeReferenceUrls = new Set();
+let referenceLoadGeneration = 0;
 const btnAutoRotate = document.getElementById('btn-auto-rotate');
 const btnPause = document.getElementById('btn-pause');
 const btnWireframe = document.getElementById('btn-wireframe');
@@ -69,6 +80,7 @@ function initialLighting() {
 
 function initialMaterial() {
   const colorRaw = (params.get('color') || MATERIAL_DEFAULTS.basaltColor).toLowerCase();
+  const dropletModeRaw = params.get('dropletMode');
   return {
     basaltColor: HEX_COLOR.test(colorRaw) ? colorRaw : MATERIAL_DEFAULTS.basaltColor,
     roughness: clamp(numberParam('roughness', MATERIAL_DEFAULTS.roughness), 0.2, 0.85),
@@ -76,6 +88,9 @@ function initialMaterial() {
     relief: clamp(numberParam('relief', MATERIAL_DEFAULTS.relief), 0, 1.5),
     mineral: clamp(numberParam('mineral', MATERIAL_DEFAULTS.mineral), 0, 1),
     droplets: boolParam('droplets', MATERIAL_DEFAULTS.droplets),
+    dropletMode: dropletModeRaw === 'transmission' || dropletModeRaw === 'fresnel'
+      ? dropletModeRaw
+      : MATERIAL_DEFAULTS.dropletMode,
   };
 }
 
@@ -121,6 +136,103 @@ function setMessage(text) {
   if (messageEl) messageEl.textContent = text;
 }
 
+const RASTER_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/tiff',
+]);
+const RASTER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'bmp', 'tif', 'tiff']);
+
+function revokeReferenceUrl(url) {
+  if (!url || !activeReferenceUrls.delete(url)) return;
+  pendingReferenceUrls.delete(url);
+  if (referenceObjectUrl === url) referenceObjectUrl = null;
+  URL.revokeObjectURL(url);
+}
+
+function updateOverlayOpacity(value) {
+  if (!referenceOpacity || !referenceLayer) return;
+  const opacity = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+  referenceOpacity.value = String(opacity);
+  referenceLayer.style.setProperty('--reference-opacity', String(opacity / 100));
+  if (referenceOpacityValue) referenceOpacityValue.textContent = `${opacity}%`;
+}
+
+function setComparisonMode(mode) {
+  const validModes = new Set(['reference', 'render', 'side-by-side', 'overlay']);
+  const nextMode = validModes.has(mode) ? mode : 'render';
+  if (!lab || !comparisonSelect) return;
+  lab.dataset.compareMode = nextMode;
+  comparisonSelect.value = nextMode;
+  if (referenceOpacity) referenceOpacity.disabled = nextMode !== 'overlay';
+  updateOverlayOpacity(referenceOpacity?.value ?? 50);
+
+  const app = boot.app;
+  if (app?.host) {
+    app.host.resize();
+    app.host.render(app.scene, app.camera);
+  }
+}
+
+function disposeReference() {
+  referenceLoadGeneration += 1;
+  for (const url of [...pendingReferenceUrls]) revokeReferenceUrl(url);
+  revokeReferenceUrl(referenceObjectUrl);
+  if (referenceImage) {
+    referenceImage.removeAttribute('src');
+    referenceImage.hidden = true;
+  }
+  if (referenceEmpty) referenceEmpty.hidden = false;
+}
+
+function handleReferenceFileChange() {
+  const file = referenceInput?.files?.[0];
+  if (!file) return;
+  const extension = file.name.split('.').pop()?.toLowerCase() || '';
+  const mimeType = file.type.toLowerCase();
+  if (!RASTER_EXTENSIONS.has(extension) || (mimeType && !RASTER_TYPES.has(mimeType))) {
+    setMessage('Choose a supported raster image: PNG, JPEG, WebP, AVIF, GIF, BMP, or TIFF.');
+    return;
+  }
+
+  let objectUrl;
+  try {
+    objectUrl = URL.createObjectURL(file);
+  } catch {
+    setMessage('The local reference image could not be opened.');
+    return;
+  }
+  pendingReferenceUrls.add(objectUrl);
+  activeReferenceUrls.add(objectUrl);
+  const generation = ++referenceLoadGeneration;
+  const candidate = new Image();
+  candidate.onload = () => {
+    if (generation !== referenceLoadGeneration || disposedLab) {
+      revokeReferenceUrl(objectUrl);
+      return;
+    }
+    const previousUrl = referenceObjectUrl;
+    pendingReferenceUrls.delete(objectUrl);
+    referenceObjectUrl = objectUrl;
+    referenceImage.src = objectUrl;
+    referenceImage.hidden = false;
+    referenceEmpty.hidden = true;
+    revokeReferenceUrl(previousUrl);
+    setMessage('Local raster reference loaded. It stays in this browser session.');
+  };
+  candidate.onerror = () => {
+    revokeReferenceUrl(objectUrl);
+    if (generation === referenceLoadGeneration && !disposedLab) {
+      setMessage('That file could not be decoded as a raster image.');
+    }
+  };
+  candidate.src = objectUrl;
+}
+
 function formatValue(key, value) {
   if (key === 'basaltColor') return value;
   return Number(value).toFixed(2);
@@ -149,6 +261,7 @@ function syncUiFromWorld() {
   for (const input of document.querySelectorAll('[data-mat]')) {
     const key = input.dataset.mat;
     if (key === 'droplets') input.checked = Boolean(material.droplets);
+    else if (input.tagName === 'SELECT') input.value = material[key];
     else if (input.tagName === 'INPUT') {
       input.value = key === 'basaltColor' ? material.basaltColor : String(material[key]);
       const out = document.querySelector(`[data-out="mat-${key === 'basaltColor' ? 'color' : key}"]`);
@@ -472,7 +585,11 @@ function scheduleMaterial() {
     const next = {};
     for (const input of document.querySelectorAll('[data-mat]')) {
       const key = input.dataset.mat;
-      next[key] = key === 'droplets' ? input.checked : key === 'basaltColor' ? input.value : Number(input.value);
+      next[key] = key === 'droplets'
+        ? input.checked
+        : key === 'basaltColor' || key === 'dropletMode'
+          ? input.value
+          : Number(input.value);
     }
     app.applyMaterial(next);
     syncUiFromWorld();
@@ -490,6 +607,12 @@ for (const input of document.querySelectorAll('[data-mat]')) {
 }
 
 // --- Quality, HUD, presets, clean mode --------------------------------------
+
+comparisonSelect.addEventListener('change', () => setComparisonMode(comparisonSelect.value));
+referenceInput.addEventListener('change', handleReferenceFileChange);
+referenceOpacity.addEventListener('input', () => updateOverlayOpacity(referenceOpacity.value));
+referenceOpacity.addEventListener('change', () => updateOverlayOpacity(referenceOpacity.value));
+setComparisonMode(comparisonSelect.value || 'render');
 
 qualitySelect.addEventListener('change', () => {
   const value = qualitySelect.value;
@@ -619,6 +742,7 @@ document.addEventListener('keydown', (event) => {
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) {
     disposedLab = true;
+    disposeReference();
     teardownControls();
     hud.dispose();
   }
@@ -629,6 +753,7 @@ renderState(boot.getState());
 if (pendingWireframe) {
   boot.ready.then((app) => {
     if (app) boot.setWireframe(true);
+    setComparisonMode(comparisonSelect.value || 'render');
   });
 }
 

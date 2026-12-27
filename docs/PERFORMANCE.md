@@ -213,3 +213,37 @@ node tests/browser/hero-world-qa.mjs           # QA-артефакты SPA-003/S
 ```
 
 Артефакты: `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-004/` (`tone-mapping/`, `quality-comparison/`, `compositions/`, `material-iterations/`, 3 видео, `browser-qa.json`, `performance.json`, `SPA-004_REPORT.md`, `SPA-004-review.zip`).
+
+## 13. SPA-004A — Zen Ritual (2026-12-27)
+
+Условия: Apple Silicon arm64, Node 24.22.2, Chromium 145.0.7632.6, headless WebGL2 `angle-metal`, viewport 1280×800. FPS/frame time — CPU/rAF pacing; это не GPU-время и не гарантия реального устройства. Расширение GPU timer query доступно, но замер не реализован. `performance.memory` доступен в Chromium и показывает heap после прогрева; это моментальный размер, не soak/leak-тест.
+
+| DPR | Tier | FPS | avg ms | p95 ms | Calls | Renderer tris | Geometries | Textures | Buffer px | Heap MB |
+|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | ULTRA | 60.0 | 16.67 | 18.6 | 17 | 212 500 | 10 | 5 | 1 024 000 | 14.3 |
+| 1 | HIGH | 59.9 | 16.70 | 18.6 | 17 | 129 836 | 10 | 5 | 1 024 000 | 14.3 |
+| 1 | MEDIUM | 60.0 | 16.66 | 18.5 | 17 | 56 268 | 10 | 5 | 1 024 000 | 14.3 |
+| 1 | LOW | 60.0 | 16.66 | 18.6 | 17 | 25 956 | 10 | 5 | 1 024 000 | 14.3 |
+| 2 | ULTRA | 60.0 | 16.67 | 18.6 | 17 | 212 500 | 10 | 5 | 4 096 000 | 19.3 |
+| 2 | HIGH | 60.1 | 16.64 | 18.5 | 17 | 129 836 | 10 | 5 | 3 136 000 | 19.3 |
+| 2 | MEDIUM | 60.0 | 16.67 | 18.6 | 17 | 56 268 | 10 | 5 | 2 197 500 | 19.3 |
+| 2 | LOW | 60.0 | 16.68 | 18.5 | 17 | 25 956 | 10 | 5 | 1 398 760 | 19.3 |
+
+LOD: horizontal segments 144/112/72/48; each stone uses 25 056/15 008/6 192/2 688 triangles. Droplets remain in one `InstancedMesh` with 28/22/14/8 instances by tier. The renderer-reported whole-scene triangle count is recorded separately above and includes the active scene/pass accounting; do not infer per-stone cost from that figure.
+
+Support validation uses an independent 7×7 grid over each flattened contact pad, raycasting the stone underside against its selected support surface. Bottom samples are cached per generated tier geometry; the browser test requires at least 12 valid support samples and checks the expected slate/stone support chain in all three compositions.
+
+### Droplet shading comparison
+
+Matched ULTRA / DPR 1 / 1440×900 / DETAIL captures, same stone composition and wetness settings:
+
+| Mode | CPU/rAF FPS | avg ms | p95 ms | Calls | Renderer tris | Geometries | Textures |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fresnel | 59.9 | 16.69 | 18.1 | 16 | 187 444 | 10 | 5 |
+| Transmission | 58.0 | 17.23 | 18.5 | 23 | 263 318 | 10 | 6 |
+
+Both produce readable small highlights at the tested macro pose; Fresnel is the default because the extra transmission draw/material path did not provide a compelling visual improvement at this scale. The short headless timing is noisy and does not establish a real-device GPU delta. Visual pairs are `10-macro-droplets.png` and `10-macro-droplets-transmission.png`.
+
+Compared with the saved SPA-004 ULTRA/DPR1 baseline (13 calls / 12 964 reported triangles), SPA-004A records 17 calls / 212 500 triangles. Scene scope and stone detail budgets differ, so this is a renderer-counter comparison, not a quality score or like-for-like performance regression.
+
+Browser suite: `node --test tests/browser/*.test.mjs` — 43/43 pass. Production package check and Scene Lab package check pass. Python checks used the existing main-checkout `.venv` interpreter against this worktree: `pytest -q` — 23 passed (one Starlette/httpx deprecation warning); `ruff check .` — clean. No dependencies were installed. Full artifacts: `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-004a/` (`SPA-004A_REPORT.md`, both JSON files, screenshots, three videos, review ZIP).

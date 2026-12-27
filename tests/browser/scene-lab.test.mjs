@@ -48,8 +48,8 @@ test('initializes one real WebGL2 renderer, draws the first frame and reveals th
     assert.ok(state.info.render.calls >= 5, `expected draw calls, got ${state.info.render.calls}`);
     assert.ok(state.info.render.triangles > 1000);
     assert.ok(state.info.memory.geometries >= 7);
-    assert.equal(state.demo.stones, 5);
-    assert.equal(state.demo.meshes, 6);
+    assert.equal(state.demo.stones, 4);
+    assert.equal(state.demo.meshes, 5);
     assert.equal(state.demo.composition, 'zen-stack');
     assert.equal(state.demo.invalidVertices, false);
     assert.equal(state.demo.boundingBoxOverlaps, 0);
@@ -87,6 +87,208 @@ test('initializes one real WebGL2 renderer, draws the first frame and reveals th
     await page.waitForTimeout(250);
     const loopB = (await getState(page)).loop.frame;
     assert.ok(loopB > loopA, 'animation loop should advance frames');
+    assertNoErrors(errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Scene Lab labels zen-stack as Zen Ritual', async () => {
+  const { context, page, errors } = await newInstrumentedContext(browser);
+  try {
+    await page.goto(labUrl(server));
+    await waitForScene(page);
+    const label = await page.locator('#composition option[value="zen-stack"]').textContent();
+    assert.equal(label.trim(), 'Zen Ritual');
+    assertNoErrors(errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test('reference comparison exposes four modes and accepts local images', async () => {
+  const { context, page, errors } = await newInstrumentedContext(browser);
+  try {
+    await page.addInitScript(() => {
+      window.__referenceUrls = { created: [], revoked: [] };
+      const create = URL.createObjectURL.bind(URL);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        const url = create(blob);
+        window.__referenceUrls.created.push(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        window.__referenceUrls.revoked.push(url);
+        return revoke(url);
+      };
+    });
+    await page.goto(labUrl(server));
+    await waitForScene(page);
+
+    const mode = page.getByLabel('Comparison view');
+    const file = page.getByLabel('Local reference image');
+    const opacity = page.getByLabel('Overlay opacity');
+    assert.equal(await mode.count(), 1);
+    assert.equal(await file.count(), 1);
+    assert.equal(await opacity.count(), 1);
+    assert.equal(await mode.inputValue(), 'render', 'render only is the initial comparison mode');
+    assert.equal(await page.locator('#lab').getAttribute('data-compare-mode'), 'render');
+    assert.equal(await page.locator('#scene').evaluate((element) => getComputedStyle(element).visibility), 'visible');
+    assert.equal(await page.locator('#reference-layer').evaluate((element) => getComputedStyle(element).display), 'none');
+    assert.deepEqual(await mode.locator('option').evaluateAll((options) =>
+      options.map((option) => option.value)), ['reference', 'render', 'side-by-side', 'overlay']);
+    assert.equal(await page.locator('#reference-empty').isVisible(), false);
+    assert.equal(await page.locator('#reference-image').isVisible(), false);
+
+    const before = await page.evaluate(() => ({
+      canvases: document.querySelectorAll('canvas').length,
+      contexts: window.__qa.contexts.connectedCreated,
+    }));
+    assert.equal(before.canvases, 1);
+    assert.equal(await page.evaluate(() =>
+      getComputedStyle(document.querySelector('#reference-layer')).pointerEvents), 'none');
+
+    for (const value of ['reference', 'render', 'side-by-side', 'overlay']) {
+      await mode.selectOption(value);
+      await page.waitForFunction((expected) =>
+        document.querySelector('#lab').dataset.compareMode === expected, value);
+      const state = await page.evaluate(() => ({
+        mode: document.querySelector('#lab').dataset.compareMode,
+        sceneVisibility: getComputedStyle(document.querySelector('#scene')).visibility,
+        sceneLeftFraction: document.querySelector('#scene').getBoundingClientRect().left / window.innerWidth,
+        referenceOpacity: getComputedStyle(document.querySelector('#reference-layer')).opacity,
+        referenceDisplay: getComputedStyle(document.querySelector('#reference-layer')).display,
+      }));
+      assert.equal(state.mode, value);
+      assert.equal(await page.locator('#reference-empty').isVisible(), value !== 'render');
+      if (value === 'reference') {
+        assert.equal(state.sceneVisibility, 'hidden');
+        assert.equal(state.referenceDisplay, 'flex');
+      }
+      if (value === 'render') assert.equal(state.referenceDisplay, 'none');
+      if (value === 'side-by-side') {
+        assert.equal(state.referenceDisplay, 'flex');
+        assert.ok(Math.abs(state.sceneLeftFraction - 0.5) < 0.01);
+      }
+      if (value === 'overlay') {
+        assert.equal(state.referenceDisplay, 'flex');
+        assert.equal(await opacity.isDisabled(), false);
+      }
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mode.selectOption('side-by-side');
+    await page.waitForFunction(() =>
+      document.querySelector('#lab').dataset.compareMode === 'side-by-side');
+    const mobile = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      sceneLeft: document.querySelector('#scene').getBoundingClientRect().left,
+      sceneWidth: document.querySelector('#scene').getBoundingClientRect().width,
+    }));
+    assert.ok(mobile.documentWidth <= mobile.viewportWidth, `mobile comparison overflow: ${JSON.stringify(mobile)}`);
+    assert.ok(Math.abs(mobile.sceneLeft - 195) < 1);
+    assert.ok(Math.abs(mobile.sceneWidth - 195) < 1);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mode.selectOption('overlay');
+    await page.waitForFunction(() =>
+      document.querySelector('#lab').dataset.compareMode === 'overlay');
+
+    await opacity.evaluate((input) => {
+      input.value = '37';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    assert.equal(await opacity.inputValue(), '37');
+    assert.equal(await page.evaluate(() =>
+      getComputedStyle(document.querySelector('#reference-layer')).opacity), '0.37');
+
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await file.setInputFiles({ name: 'reference-a.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => {
+      const image = document.querySelector('#reference-image');
+      return image.complete && image.naturalWidth > 0;
+    });
+    assert.equal(await page.locator('#reference-empty').isVisible(), false);
+    assert.equal(await page.locator('#reference-image').isVisible(), true);
+    const firstUrl = await page.locator('#reference-image').getAttribute('src');
+
+    await file.setInputFiles({ name: 'reference-b.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction((oldUrl) =>
+      window.__referenceUrls.revoked.includes(oldUrl), firstUrl);
+    const secondUrl = await page.locator('#reference-image').getAttribute('src');
+    assert.notEqual(secondUrl, firstUrl, 'replacement must use a new local object URL');
+
+    await file.setInputFiles({
+      name: 'not-an-image.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not an image'),
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('#lab-message').textContent.toLowerCase().includes('raster'));
+    assert.equal(await page.locator('#reference-image').isVisible(), true,
+      'invalid replacement must not discard the last valid reference');
+
+    await mode.focus();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'compare-mode',
+      'native mode selector must be keyboard focusable');
+
+    const after = await page.evaluate(() => ({
+      canvases: document.querySelectorAll('canvas').length,
+      contexts: window.__qa.contexts.connectedCreated,
+    }));
+    assert.deepEqual(after, before, 'comparison must not create another canvas/context');
+
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await page.waitForFunction((url) => window.__referenceUrls.revoked.includes(url), secondUrl);
+    assertNoErrors(errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test('droplet mode selector switches shading without creating another renderer', async () => {
+  const { context, page, errors } = await newInstrumentedContext(browser);
+  try {
+    await page.goto(labUrl(server));
+    await waitForScene(page);
+    const selector = page.getByLabel('Water lens mode');
+    assert.equal(await selector.count(), 1);
+    assert.deepEqual(await selector.locator('option').evaluateAll((options) =>
+      options.map((option) => option.value)), ['fresnel', 'transmission']);
+
+    const before = await page.evaluate(() => {
+      const app = window.__sceneLab.boot.app;
+      return {
+        canvases: document.querySelectorAll('canvas').length,
+        geometry: app.world.stones.droplets.geometry.uuid,
+        instanced: app.world.stones.droplets.isInstancedMesh,
+      };
+    });
+    await selector.selectOption('transmission');
+    await page.waitForFunction(() =>
+      window.__sceneLab.getState().material.dropletMode === 'transmission');
+    const transmissionIor = await page.evaluate(() =>
+      window.__sceneLab.boot.app.world.stones.droplets.material.ior);
+    assert.equal(transmissionIor, 1.333);
+
+    await selector.selectOption('fresnel');
+    await page.waitForFunction(() =>
+      window.__sceneLab.getState().material.dropletMode === 'fresnel');
+    const after = await page.evaluate(() => {
+      const app = window.__sceneLab.boot.app;
+      return {
+        canvases: document.querySelectorAll('canvas').length,
+        geometry: app.world.stones.droplets.geometry.uuid,
+        instanced: app.world.stones.droplets.isInstancedMesh,
+      };
+    });
+    assert.deepEqual(after, before, 'switching modes must reuse the renderer and lens geometry');
     assertNoErrors(errors);
   } finally {
     await context.close();
@@ -259,7 +461,7 @@ test('quality tiers apply DPR caps and drawing-buffer pixel budget; manual mode 
     assert.equal(ultra.host.drawingBufferWidth, 2592);
     assert.equal(ultra.host.drawingBufferHeight, 1620);
     assert.ok(ultra.host.bufferPixels <= 4_200_000);
-    assert.equal(ultra.demo.segments, 64);
+    assert.equal(ultra.demo.segments, 144);
     assert.equal(ultra.host.shadowMapEnabled, true);
     assert.equal(ultra.host.shadowMapType, 1); // PCFShadowMap
 
@@ -269,7 +471,7 @@ test('quality tiers apply DPR caps and drawing-buffer pixel budget; manual mode 
     assert.equal(low.auto, false);
     assert.ok(low.host.pixelRatio <= 1.25);
     assert.ok(low.host.bufferPixels <= 1_400_000);
-    assert.equal(low.demo.segments, 24);
+    assert.equal(low.demo.segments, 48);
     assert.equal(low.host.shadowMapType, 0); // BasicShadowMap
     assert.ok(low.host.drawingBufferWidth < ultra.host.drawingBufferWidth);
 
@@ -278,7 +480,7 @@ test('quality tiers apply DPR caps and drawing-buffer pixel budget; manual mode 
     const medium = await getState(page);
     assert.ok(medium.host.pixelRatio <= 1.5);
     assert.ok(medium.host.bufferPixels <= 2_200_000);
-    assert.equal(medium.demo.segments, 36);
+    assert.equal(medium.demo.segments, 72);
 
     await page.selectOption('#quality', '');
     await page.waitForFunction(() => window.__sceneLab.getState().auto === true);
@@ -302,7 +504,7 @@ test('initial manual tier applies shadows, DPR and geometry before the first fra
     const low = await waitForScene(page);
     assert.equal(low.tier, 'LOW');
     assert.equal(low.auto, false);
-    assert.equal(low.demo.segments, 24);
+    assert.equal(low.demo.segments, 48);
     assert.equal(low.host.shadowMapType, 0); // BasicShadowMap from the first frame
     assert.ok(low.host.pixelRatio <= 1.25);
     assert.ok(low.host.bufferPixels <= low.pixelBudget);

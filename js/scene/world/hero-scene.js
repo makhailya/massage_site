@@ -43,6 +43,9 @@ export function sanitizeLighting(input = {}, base = LIGHTING_DEFAULTS) {
 export function sanitizeMaterial(input = {}, base = MATERIAL_DEFAULTS) {
   const merged = { ...base, ...input };
   const color = typeof merged.basaltColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(merged.basaltColor) ? merged.basaltColor : base.basaltColor;
+  const dropletMode = merged.dropletMode === 'transmission' || merged.dropletMode === 'fresnel'
+    ? merged.dropletMode
+    : base.dropletMode;
   return {
     basaltColor: color,
     roughness: clampSetting(Number(merged.roughness), SCENE_LIMITS.roughness, base.roughness),
@@ -50,6 +53,7 @@ export function sanitizeMaterial(input = {}, base = MATERIAL_DEFAULTS) {
     relief: clampSetting(Number(merged.relief), SCENE_LIMITS.relief, base.relief),
     mineral: clampSetting(Number(merged.mineral), SCENE_LIMITS.mineral, base.mineral),
     droplets: Boolean(merged.droplets),
+    dropletMode,
   };
 }
 
@@ -64,30 +68,128 @@ function createBackdropTexture() {
   if (!ctx) return new THREE.Color(BACKGROUND_HEX);
   ctx.fillStyle = BACKGROUND_CSS;
   ctx.fillRect(0, 0, size, size);
-  // Broad warm glow centred above the stones so the upper frame reads as warm
-  // atmosphere instead of dead black, fading to near-black edges without a horizon.
+
   const air = ctx.createLinearGradient(0, 0, 0, size);
-  air.addColorStop(0, 'rgba(76, 54, 34, 0.92)');
-  air.addColorStop(0.45, 'rgba(40, 30, 21, 0.6)');
-  air.addColorStop(1, 'rgba(16, 14, 12, 0)');
+  air.addColorStop(0, 'rgba(32, 23, 16, 0.62)');
+  air.addColorStop(0.48, 'rgba(19, 15, 11, 0.42)');
+  air.addColorStop(1, 'rgba(12, 10, 9, 0)');
   ctx.fillStyle = air;
   ctx.fillRect(0, 0, size, size);
-  const glow = ctx.createRadialGradient(size * 0.52, size * 0.3, size * 0.03, size * 0.52, size * 0.3, size * 0.7);
-  glow.addColorStop(0, 'rgba(112, 74, 42, 0.82)');
-  glow.addColorStop(0.4, 'rgba(58, 41, 26, 0.58)');
-  glow.addColorStop(0.75, 'rgba(24, 20, 16, 0.3)');
+
+  const glow = ctx.createRadialGradient(size * 0.73, size * 0.39, size * 0.02, size * 0.73, size * 0.39, size * 0.48);
+  glow.addColorStop(0, 'rgba(98, 62, 33, 0.62)');
+  glow.addColorStop(0.38, 'rgba(52, 35, 22, 0.44)');
+  glow.addColorStop(0.76, 'rgba(23, 19, 15, 0.22)');
   glow.addColorStop(1, 'rgba(16, 14, 12, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
-  const vignette = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.32, size * 0.5, size * 0.5, size * 0.78);
+
+  const vignette = ctx.createRadialGradient(size * 0.53, size * 0.48, size * 0.25, size * 0.53, size * 0.48, size * 0.86);
   vignette.addColorStop(0, 'rgba(16, 14, 12, 0)');
-  vignette.addColorStop(1, 'rgba(9, 8, 7, 0.92)');
+  vignette.addColorStop(1, 'rgba(7, 6, 5, 0.9)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, size, size);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.name = 'backdrop-gradient';
   return texture;
+}
+
+function slateRadius(angle) {
+  return 1
+    + Math.sin(angle * 3 + 0.42) * 0.082
+    + Math.sin(angle * 5 - 1.16) * 0.048
+    + Math.cos(angle * 9 + 0.74) * 0.022;
+}
+
+function createSlateTopGeometry() {
+  const segments = 64;
+  const halfWidth = 2.12;
+  const halfDepth = 1.42;
+  const ringScales = [0.2, 0.43, 0.7, 1.0];
+  const positions = [0, 0, 0];
+  const indices = [];
+  let minRadius = Infinity;
+  let maxRadius = -Infinity;
+
+  for (const scale of ringScales) {
+    for (let i = 0; i < segments; i += 1) {
+      const angle = (i / segments) * Math.PI * 2;
+      const radius = slateRadius(angle);
+      const x = Math.cos(angle) * radius * halfWidth * scale;
+      const z = Math.sin(angle) * radius * halfDepth * scale;
+      positions.push(x, 0, z);
+      if (scale === 1) {
+        const normalizedRadius = Math.hypot(x / halfWidth, z / halfDepth);
+        minRadius = Math.min(minRadius, normalizedRadius);
+        maxRadius = Math.max(maxRadius, normalizedRadius);
+      }
+    }
+  }
+
+  const firstRing = 1;
+  for (let i = 0; i < segments; i += 1) {
+    const current = firstRing + i;
+    const next = firstRing + ((i + 1) % segments);
+    indices.push(0, next, current);
+  }
+  for (let ring = 1; ring < ringScales.length; ring += 1) {
+    const inner = 1 + (ring - 1) * segments;
+    const outer = 1 + ring * segments;
+    for (let i = 0; i < segments; i += 1) {
+      const next = (i + 1) % segments;
+      const a = inner + i;
+      const b = inner + next;
+      const c = outer + next;
+      const d = outer + i;
+      indices.push(a, c, d, a, b, c);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  geometry.userData.outlineVariance = maxRadius - minRadius;
+  return geometry;
+}
+
+function createSlateBandGeometry({ yTop, yBottom, scaleTop, scaleBottom }) {
+  const segments = 64;
+  const halfWidth = 2.12;
+  const halfDepth = 1.42;
+  const positions = [];
+  const indices = [];
+  for (const [y, scale] of [[yTop, scaleTop], [yBottom, scaleBottom]]) {
+    for (let i = 0; i < segments; i += 1) {
+      const angle = (i / segments) * Math.PI * 2;
+      const radius = slateRadius(angle);
+      positions.push(
+        Math.cos(angle) * radius * halfWidth * scale,
+        y,
+        Math.sin(angle) * radius * halfDepth * scale,
+      );
+    }
+  }
+  for (let i = 0; i < segments; i += 1) {
+    const next = (i + 1) % segments;
+    const top = i;
+    const topNext = next;
+    const bottom = segments + i;
+    const bottomNext = segments + next;
+    indices.push(top, topNext, bottomNext, top, bottomNext, bottom);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 export function createHeroScene({
@@ -109,21 +211,45 @@ export function createHeroScene({
   let progress = 0;
 
   scene.background = createBackdropTexture();
-  scene.fog = new THREE.Fog(BACKGROUND_HEX, 9.5, 24);
+  scene.fog = new THREE.FogExp2(BACKGROUND_HEX, 0.026);
 
   const root = new THREE.Group();
   root.name = 'hero-world';
   scene.add(root);
 
-  // Dark slate stage: large seamless plane (never a visible disc/podium edge).
-  const slateMaterial = createSlateMaterial({ wetness: material.wetness });
-  slateMaterial.name = 'slate-stage';
-  const slateGeometry = new THREE.PlaneGeometry(90, 90, 1, 1);
-  const slate = new THREE.Mesh(slateGeometry, slateMaterial);
-  slate.name = 'slate-stage';
-  slate.rotation.x = -Math.PI / 2;
-  slate.position.y = 0;
-  slate.receiveShadow = true;
+  const groundGeometry = new THREE.PlaneGeometry(120, 120, 1, 1);
+  const groundMaterial = new THREE.ShadowMaterial({
+    color: 0x050607,
+    opacity: 0.24,
+  });
+  const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+  ground.name = 'surrounding-ground';
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.19;
+  ground.receiveShadow = true;
+  root.add(ground);
+
+  const slateTopGeometry = createSlateTopGeometry();
+  const slateGeometries = [
+    slateTopGeometry,
+    createSlateBandGeometry({ yTop: 0, yBottom: -0.085, scaleTop: 1, scaleBottom: 0.967 }),
+    createSlateBandGeometry({ yTop: -0.085, yBottom: -0.18, scaleTop: 0.967, scaleBottom: 0.93 }),
+  ];
+  const slateMaterials = [
+    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x0d0f10, baseColor: 0x040506, roughness: 0.9 }),
+    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x090a0b, baseColor: 0x030405, roughness: 0.92 }),
+    createSlateMaterial({ wetness: material.wetness * 0.18, color: 0x060708, baseColor: 0x020304, roughness: 0.94 }),
+  ];
+  const slate = new THREE.Group();
+  slate.name = 'layered-slate-stage';
+  slate.position.set(0.32, 0, 0.1);
+  for (let i = 0; i < slateGeometries.length; i += 1) {
+    const layer = new THREE.Mesh(slateGeometries[i], slateMaterials[i]);
+    layer.name = ['slate-top', 'slate-upper-band', 'slate-lower-band'][i];
+    layer.receiveShadow = true;
+    layer.castShadow = true;
+    slate.add(layer);
+  }
   root.add(slate);
 
   const lights = createLighting({ renderer, scene, quality });
@@ -200,7 +326,7 @@ export function createHeroScene({
     if (disposed) return getMaterial();
     material = sanitizeMaterial(next, material);
     stones.applyMaterial(material);
-    updateSlateMaterial(slateMaterial, material.wetness);
+    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.18);
     return getMaterial();
   }
 
@@ -248,7 +374,7 @@ export function createHeroScene({
     applyToneMapping();
     stones.applyMaterial(material);
     stones.reset();
-    updateSlateMaterial(slateMaterial, material.wetness);
+    for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.18);
     cameraRig.reset({ immediate: true });
   }
 
@@ -264,7 +390,9 @@ export function createHeroScene({
       environment: lights.getStats(),
       progress,
       backdrop: 'procedural-gradient',
-      stage: 'slate-plane',
+      stage: 'layered-slate',
+      stageLayers: slate.children.length,
+      stageOutlineVariance: slateTopGeometry.userData.outlineVariance,
     };
   }
 
@@ -272,9 +400,11 @@ export function createHeroScene({
     if (disposed) return;
     disposed = true;
     scene.remove(root);
-    root.remove(slate);
-    safeDispose(() => slateGeometry.dispose());
-    safeDispose(() => slateMaterial.dispose());
+    root.remove(ground, slate);
+    safeDispose(() => groundGeometry.dispose());
+    safeDispose(() => groundMaterial.dispose());
+    for (const geometry of slateGeometries) safeDispose(() => geometry.dispose());
+    for (const slateMaterial of slateMaterials) safeDispose(() => slateMaterial.dispose());
     safeDispose(() => stones.dispose());
     safeDispose(() => lights.dispose());
     safeDispose(() => cameraRig.dispose());

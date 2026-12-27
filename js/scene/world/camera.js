@@ -93,13 +93,17 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
       target.y += 0.22;
     } else {
       dir = directionFromOffset(CAMERA.desktopOffset);
-      if (currentComposition === 'editorial-hero') {
+      if (currentComposition === 'zen-stack') {
+        // Keep the ritual to the right of the page's future text column.
+        target.x -= 1.9;
+      } else if (currentComposition === 'editorial-hero') {
         target.x -= 0.78;
         radius += 0.78;
       }
     }
     const margin = mobile ? 1.0 : 1.06;
-    const baseDistance = fitDistance(radius * margin, fov, aspect);
+    let baseDistance = fitDistance(radius * margin, fov, aspect);
+    if (!mobile && currentComposition === 'zen-stack') baseDistance *= 0.92;
     const dolly = 1 + (0.5 - THREE.MathUtils.clamp(p, 0, 1)) * 0.16;
     const position = target.clone().addScaledVector(dir, baseDistance * dolly);
     target.y += (THREE.MathUtils.clamp(p, 0, 1) - 0.5) * 0.1;

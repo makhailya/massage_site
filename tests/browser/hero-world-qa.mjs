@@ -163,6 +163,30 @@ check('material-iterations', materialMetrics.map((m) => ({
   mineral: m.material.mineral,
 })));
 
+// --- Water lens shading comparison ---------------------------------------------
+const dropletComparison = [];
+for (const mode of ['fresnel', 'transmission']) {
+  await withPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, async ({ page }) => {
+    await page.goto(labUrl(server, `composition=zen-stack&quality=ULTRA&camera=DETAIL&dropletMode=${mode}`));
+    await waitForScene(page);
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: path.join(MATERIAL_DIR, `lens-${mode}.png`) });
+    const state = await getState(page);
+    dropletComparison.push({
+      mode,
+      material: state.world.material.dropletMode,
+      instances: state.world.droplets,
+      drawCalls: state.info.render.calls,
+      triangles: state.info.render.triangles,
+      metrics: state.metrics,
+      materialName: await page.evaluate(() => window.__sceneLab.boot.app.world.stones.droplets.material.name),
+    });
+  });
+}
+qa.dropletComparison = dropletComparison;
+note(`water lens shading captured: ${dropletComparison.map((entry) => entry.mode).join(', ')}`);
+check('water-lens-comparison', dropletComparison);
+
 // --- Quality comparison --------------------------------------------------------
 const qualityMetrics = [];
 for (const tier of ['ULTRA', 'HIGH', 'MEDIUM', 'LOW']) {

@@ -72,6 +72,64 @@ body {
   outline: none;
 }
 
+.reference-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.reference-layer img:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.reference-empty {
+  max-width: min(28rem, calc(100vw - 2rem));
+  margin: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(23, 26, 29, 0.88);
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+#lab[data-compare-mode="reference"] .reference-layer,
+#lab[data-compare-mode="side-by-side"] .reference-layer,
+#lab[data-compare-mode="overlay"] .reference-layer {
+  display: flex;
+}
+
+#lab[data-compare-mode="reference"] .stage {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#lab[data-compare-mode="side-by-side"] .reference-layer {
+  inset: 0 50% 0 0;
+}
+
+#lab[data-compare-mode="side-by-side"] .stage {
+  inset: 0 0 0 50%;
+  width: auto;
+  height: auto;
+}
+
+#lab[data-compare-mode="overlay"] .reference-layer {
+  opacity: var(--reference-opacity, 0.5);
+}
+
 .fallback {
   position: absolute;
   z-index: 2;
@@ -246,6 +304,14 @@ body {
 .field__label {
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.reference-file {
+  width: 58%;
+  min-width: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.68rem;
 }
 
 .select {

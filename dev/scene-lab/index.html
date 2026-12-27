@@ -16,9 +16,15 @@
   </script>
 </head>
 <body>
-  <main class="lab" id="lab">
+  <main class="lab" id="lab" data-compare-mode="render">
     <h1 class="visually-hidden">Scene Lab — локальная лаборатория 3D-сцены</h1>
     <div class="stage" id="scene" data-state="idle" aria-label="Интерактивная 3D-сцена с массажными камнями"></div>
+    <div class="reference-layer" id="reference-layer">
+      <img id="reference-image" alt="Local reference image for visual comparison" width="1440" height="900" hidden>
+      <p class="reference-empty" id="reference-empty" role="status" aria-live="polite">
+        No local reference selected. Choose a raster image to compare.
+      </p>
+    </div>
 
     <p class="fallback" id="fallback" hidden role="status"></p>
 
@@ -56,7 +62,7 @@
           <label class="field" for="composition">
             <span class="field__label">Композиция</span>
             <select id="composition" class="select">
-              <option value="zen-stack">Zen Stack</option>
+              <option value="zen-stack">Zen Ritual</option>
               <option value="natural-spa">Natural SPA</option>
               <option value="editorial-hero">Editorial Hero</option>
             </select>
@@ -148,6 +154,40 @@
             <input id="mat-droplets" type="checkbox" checked data-mat="droplets">
             <span>Капли воды (InstancedMesh)</span>
           </label>
+          <div class="field">
+            <label class="field__label" for="droplet-mode">Water lens mode</label>
+            <select class="select" id="droplet-mode" data-mat="dropletMode">
+              <option value="fresnel">Fresnel reflection</option>
+              <option value="transmission">Physical transmission</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="group" aria-labelledby="legend-comparison">
+          <h2 class="group__title" id="legend-comparison">Reference comparison</h2>
+          <div class="field">
+            <label class="field__label" for="compare-mode">Comparison view</label>
+            <select class="select" id="compare-mode">
+              <option value="reference">Reference only</option>
+              <option value="render" selected>Render only</option>
+              <option value="side-by-side">Side by side</option>
+              <option value="overlay">Overlay</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="reference-file">Local reference image</label>
+            <input
+              class="reference-file"
+              id="reference-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp,image/tiff"
+            >
+          </div>
+          <div class="range">
+            <label for="reference-opacity">Overlay opacity</label>
+            <input id="reference-opacity" type="range" min="0" max="100" step="1" value="50" disabled>
+            <output id="reference-opacity-value" for="reference-opacity">50%</output>
+          </div>
         </section>
       </div>
 

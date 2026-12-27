@@ -2,15 +2,12 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { COMPOSITIONS, MATERIAL_DEFAULTS, isComposition } from '../config.js';
 import { safeDispose } from '../core/lifecycle.js';
-import { createBasaltMaterial, updateBasaltMaterial } from './materials.js';
+import { createBasaltMaterial, createWaterLensMaterial, updateBasaltMaterial } from './materials.js';
 
 /** LOD mapping: quality tier segments -> icosahedron subdivision detail.
  * PolyhedronGeometry yields 20*(detail+1)^2 faces, so tiers map 180/320/500/720 triangles. */
 function detailForSegments(segments) {
-  if (segments >= 64) return 5;
-  if (segments >= 48) return 4;
-  if (segments >= 28) return 3;
-  return 2;
+  return Math.max(8, Math.round(segments * 0.61));
 }
 
 function hash3(x, y, z) {
@@ -71,45 +68,42 @@ function mulberry32(seed) {
 
 /** Stone definitions: five individual basalt forms with their own seeds and proportions. */
 export const STONE_DEFS = Object.freeze([
-  { name: 'basalt-large', seed: 11.37, dims: [1.02, 0.62, 0.88], facets: 3 },
-  { name: 'basalt-medium', seed: 23.71, dims: [0.74, 0.5, 0.66], facets: 3 },
-  { name: 'basalt-small', seed: 37.19, dims: [0.5, 0.4, 0.46], facets: 2 },
-  { name: 'basalt-side-a', seed: 51.93, dims: [0.58, 0.42, 0.52], facets: 3 },
-  { name: 'basalt-side-b', seed: 67.53, dims: [0.44, 0.34, 0.42], facets: 2 },
+  { name: 'basalt-large', seed: 11.37, dims: [1.34, 0.44, 0.98] },
+  { name: 'basalt-medium', seed: 23.71, dims: [1.02, 0.35, 0.73] },
+  { name: 'basalt-small', seed: 37.19, dims: [0.72, 0.27, 0.52] },
+  { name: 'basalt-front', seed: 51.93, dims: [0.47, 0.18, 0.36] },
 ]);
 
 /** Composition layouts: [x, z, rotationY] for each stone in STONE_DEFS order. */
 export const COMPOSITION_LAYOUTS = Object.freeze({
   'zen-stack': [
-    [-0.2, 0.05, 0.35],
-    [-0.26, 0.0, -0.5],
-    [-0.18, -0.04, 0.8],
-    [0.92, 0.44, 0.9],
-    [0.7, -0.6, -0.6],
+    [0, 0, 0.12],
+    [-0.06, -0.02, -0.24],
+    [0.01, -0.03, 0.22],
+    [1.84, 0.96, -0.35],
   ],
   'natural-spa': [
     [-0.42, -0.08, 0.2],
-    [0.36, 0.26, 0.7],
+    [0.48, 0.26, 0.7],
     [-0.1, 0.72, -0.4],
-    [0.98, -0.58, -0.8],
-    [-1.02, 0.44, 0.3],
+    [1.38, -0.78, -0.8],
   ],
   'editorial-hero': [
     [1.08, 0.08, -0.3],
     [1.16, 0.02, 0.55],
     [1.72, 0.6, -0.5],
-    [0.58, 0.56, 0.8],
-    [1.66, -0.52, -0.4],
+    [2.75, 1.24, -0.4],
   ],
 });
 
-function buildUniqueIcosphere(detail) {
-  const raw = new THREE.IcosahedronGeometry(1, detail);
+function buildUniqueSphere(widthSegments, heightSegments) {
+  const raw = new THREE.SphereGeometry(1, widthSegments, heightSegments);
   const src = raw.attributes.position;
+  const rawIndex = raw.index?.array;
   const map = new Map();
   const vertices = [];
-  const indices = [];
-  const keyOf = (x, y, z) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+  const sourceToUnique = new Uint32Array(src.count);
+  const keyOf = (x, y, z) => `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
 
   for (let i = 0; i < src.count; i += 1) {
     const x = src.getX(i);
@@ -123,7 +117,14 @@ function buildUniqueIcosphere(detail) {
       const len = Math.hypot(x, y, z) || 1;
       vertices.push(x / len, y / len, z / len);
     }
-    indices.push(index);
+    sourceToUnique[i] = index;
+  }
+
+  const indices = [];
+  if (rawIndex) {
+    for (let i = 0; i < rawIndex.length; i += 1) indices.push(sourceToUnique[rawIndex[i]]);
+  } else {
+    for (let i = 0; i < sourceToUnique.length; i += 1) indices.push(sourceToUnique[i]);
   }
   raw.dispose();
   return { vertices, indices };
@@ -135,22 +136,12 @@ function buildUniqueIcosphere(detail) {
  * and a compressed flat base; geometry is baked in world units with base at y = 0.
  */
 export function createStoneGeometry(def, segments) {
-  const detail = detailForSegments(segments);
-  const { vertices, indices } = buildUniqueIcosphere(detail);
-  const rnd = mulberry32(Math.round(def.seed * 7919));
+  const widthSegments = Math.max(16, Math.round(segments));
+  const heightSegments = detailForSegments(widthSegments);
+  const { vertices, indices } = buildUniqueSphere(widthSegments, heightSegments);
   const sx = def.dims[0];
   const sy = def.dims[1];
   const sz = def.dims[2];
-  const planes = [];
-  for (let i = 0; i < def.facets; i += 1) {
-    // Deterministic facet planes in random (upper-biased) directions.
-    const theta = rnd() * Math.PI * 2;
-    const phi = Math.acos(0.2 + rnd() * 0.75);
-    planes.push({
-      n: [Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)],
-      limit: 0.72 + rnd() * 0.18,
-    });
-  }
   const seed = [def.seed * 0.37, def.seed * 0.61, def.seed * 0.19];
 
   const count = vertices.length / 3;
@@ -163,35 +154,25 @@ export function createStoneGeometry(def, segments) {
     const dy = vertices[i * 3 + 1];
     const dz = vertices[i * 3 + 2];
 
-    const big = fbm3(dx * 1.15 + seed[0], dy * 1.15 + seed[1], dz * 1.15 + seed[2], 3);
-    const medium = fbm3(dx * 2.7 + seed[2], dy * 2.7 + seed[0], dz * 2.7 + seed[1], 2);
-    let radius = 1 + big * 0.24 + medium * 0.09;
+    const broad = fbm3(dx * 1.2 + seed[0], dy * 1.2 + seed[1], dz * 1.2 + seed[2], 3);
+    const lobes = fbm3(dx * 2.4 + seed[2], dy * 2.4 + seed[0], dz * 2.4 + seed[1], 2);
+    const radius = THREE.MathUtils.clamp(1 + broad * 0.095 + lobes * 0.045, 0.84, 1.16);
 
-    // Facet cuts: flatten where the direction protrudes past a random convex plane.
-    for (const plane of planes) {
-      const d = dx * plane.n[0] + dy * plane.n[1] + dz * plane.n[2];
-      if (d > plane.limit) radius *= 1 - 0.2 * ((d - plane.limit) / (1.1 - plane.limit));
-    }
-    radius = THREE.MathUtils.clamp(radius, 0.72, 1.32);
-
-    let x = dx * radius * sx;
-    let y = dy * radius * sy;
-    let z = dz * radius * sz;
-
-    // Softly cut the underside so the base is a stable, flattened contact face.
-    const cut = -sy * 0.6;
-    if (y < cut) y = cut + (y - cut) * 0.1;
+    const x = dx * radius * sx + Math.sin(dy * 2.1 + seed[0]) * sx * 0.024;
+    const z = dz * radius * sz + Math.sin(dx * 2.3 + seed[2]) * sz * 0.018;
+    const rawY = dy * radius * sy;
+    const baseBlend = THREE.MathUtils.smoothstep(dy, -0.96, -0.72);
+    const y = THREE.MathUtils.lerp(-sy * 0.78, rawY, baseBlend);
 
     positions[i * 3] = x;
     positions[i * 3 + 1] = y;
     positions[i * 3 + 2] = z;
-    seedsArr[i * 3] = seed[0] + rnd() * 0.6;
-    seedsArr[i * 3 + 1] = seed[1] + rnd() * 0.6;
-    seedsArr[i * 3 + 2] = seed[2] + rnd() * 0.6;
+    seedsArr[i * 3] = seed[0];
+    seedsArr[i * 3 + 1] = seed[1];
+    seedsArr[i * 3 + 2] = seed[2];
     if (y < minY) minY = y;
   }
 
-  // Shift so the lowest vertex sits exactly on y = 0 (base plane).
   for (let i = 0; i < count; i += 1) positions[i * 3 + 1] -= minY;
 
   const geometry = new THREE.BufferGeometry();
@@ -235,22 +216,14 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
   stonesGroup.name = 'basalt-stones';
   group.add(stonesGroup);
 
-  const dropGeometry = new THREE.SphereGeometry(1, 8, 6);
-  const dropMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xdfe7ec,
-    roughness: 0.04,
-    metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    ior: 1.33,
-    transparent: true,
-    opacity: 0.62,
-    envMapIntensity: 1.9,
-    depthWrite: false,
-  });
-  dropMaterial.name = 'water-droplets';
-
-  const droplets = new THREE.InstancedMesh(dropGeometry, dropMaterial, 120);
+  const dropGeometry = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const dropletMaterials = {
+    fresnel: createWaterLensMaterial('fresnel'),
+    transmission: createWaterLensMaterial('transmission'),
+  };
+  let dropletMode = materialSettings.dropletMode === 'transmission' ? 'transmission' : 'fresnel';
+  materialSettings.dropletMode = dropletMode;
+  const droplets = new THREE.InstancedMesh(dropGeometry, dropletMaterials[dropletMode], 28);
   droplets.name = 'water-droplets';
   droplets.count = 0;
   droplets.frustumCulled = false;
@@ -281,6 +254,8 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       geometry,
       base: { position: new THREE.Vector3(), rotationY: 0 },
       seatedOn: null,
+      supportBottomGeometry: null,
+      supportBottomHeights: null,
       dropCandidates: [],
     };
   });
@@ -301,8 +276,79 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
     return { height: hits[0].point.y, mesh: hits[0].object };
   }
 
+  function measureSupport(entry, expectedSupport) {
+    const { mesh, geometry } = entry;
+    const bbox = geometry.boundingBox;
+    const halfX = (bbox.max.x - bbox.min.x) * 0.5;
+    const halfZ = (bbox.max.z - bbox.min.z) * 0.5;
+    // Validate the flattened contact pad on an independent 7x7 grid.
+    const gridSteps = 6;
+    const sampleRadius = 0.35;
+    const sampleSide = gridSteps + 1;
+    const c = Math.cos(mesh.rotation.y);
+    const s = Math.sin(mesh.rotation.y);
+    let supportSamples = 0;
+    let contactSamples = 0;
+    let contactGap = Infinity;
+    let supportPenetration = 0;
+
+    if (entry.supportBottomGeometry !== geometry) {
+      entry.supportBottomGeometry = geometry;
+      entry.supportBottomHeights = new Float32Array(sampleSide * sampleSide);
+      entry.supportBottomHeights.fill(NaN);
+      for (let iz = 0; iz <= gridSteps; iz += 1) {
+        const lz = (iz / gridSteps * 2 - 1) * halfZ * sampleRadius;
+        for (let ix = 0; ix <= gridSteps; ix += 1) {
+          const lx = (ix / gridSteps * 2 - 1) * halfX * sampleRadius;
+          const x = mesh.position.x + lx * c + lz * s;
+          const z = mesh.position.z - lx * s + lz * c;
+
+          raycaster.set(tmpPos.set(x, mesh.position.y + bbox.min.y - 0.05, z), up);
+          raycaster.far = bbox.max.y - bbox.min.y + 0.1;
+          const bottom = raycaster.intersectObject(mesh, false)[0];
+          if (bottom) {
+            entry.supportBottomHeights[iz * sampleSide + ix] = bottom.point.y - mesh.position.y;
+          }
+        }
+      }
+    }
+
+    for (let iz = 0; iz <= gridSteps; iz += 1) {
+      const lz = (iz / gridSteps * 2 - 1) * halfZ * sampleRadius;
+      for (let ix = 0; ix <= gridSteps; ix += 1) {
+        const lx = (ix / gridSteps * 2 - 1) * halfX * sampleRadius;
+        const x = mesh.position.x + lx * c + lz * s;
+        const z = mesh.position.z - lx * s + lz * c;
+        const bottomY = entry.supportBottomHeights[iz * sampleSide + ix];
+        if (!Number.isFinite(bottomY)) continue;
+
+        let supportHeight = 0;
+        if (expectedSupport) {
+          raycaster.set(tmpPos.set(x, 14, z), down);
+          raycaster.far = 30;
+          const support = raycaster.intersectObject(expectedSupport, false)[0];
+          if (!support) continue;
+          supportHeight = support.point.y;
+        }
+
+        const signedGap = mesh.position.y + bottomY - supportHeight;
+        supportSamples += 1;
+        contactGap = Math.min(contactGap, Math.max(0, signedGap));
+        supportPenetration = Math.max(supportPenetration, Math.max(0, -signedGap));
+        if (Math.abs(signedGap) <= 0.04) contactSamples += 1;
+      }
+    }
+
+    return {
+      supportSamples,
+      contactSamples,
+      contactGap: Number.isFinite(contactGap) ? contactGap : 0,
+      supportPenetration,
+    };
+  }
+
   function seatStone(entry, x, z, rotY, placed) {
-    const { mesh, geometry, def } = entry;
+    const { mesh, geometry } = entry;
     mesh.rotation.set(0, rotY, 0);
     mesh.position.set(x, 0, z);
     mesh.updateMatrixWorld(true);
@@ -310,17 +356,28 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
     const bbox = geometry.boundingBox;
     const halfX = (bbox.max.x - bbox.min.x) * 0.5;
     const halfZ = (bbox.max.z - bbox.min.z) * 0.5;
-    const points = [[0, 0]];
-    for (let i = 0; i < 4; i += 1) {
-      const angle = rotY + (Math.PI / 4) + (i * Math.PI) / 2;
-      points.push([Math.cos(angle) * halfX * 0.52, Math.sin(angle) * halfZ * 0.52]);
-    }
-    // Highest support under the footprint prevents deep interpenetration; the centre
-    // sample guarantees direct contact with the supporting surface.
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    const localSamples = [
+      [0, 0],
+      [halfX * 0.28, 0],
+      [-halfX * 0.28, 0],
+      [0, halfZ * 0.28],
+      [0, -halfZ * 0.28],
+      [halfX * 0.22, halfZ * 0.22],
+      [halfX * 0.22, -halfZ * 0.22],
+      [-halfX * 0.22, halfZ * 0.22],
+      [-halfX * 0.22, -halfZ * 0.22],
+    ];
+    const samples = localSamples.map(([lx, lz]) => {
+      const wx = x + lx * c + lz * s;
+      const wz = z - lx * s + lz * c;
+      const support = supportAt(wx, wz, placed);
+      return { x: wx, z: wz, ...support };
+    });
     let best = { height: 0, mesh: null };
-    for (const [ox, oz] of points) {
-      const hit = supportAt(x + ox, z + oz, placed);
-      if (hit.height >= best.height) best = hit;
+    for (const sample of samples) {
+      if (sample.height >= best.height) best = sample;
     }
     const contactY = Math.max(0, best.height);
     mesh.position.set(x, contactY, z);
@@ -328,8 +385,15 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
     entry.base.position.set(x, contactY, z);
     entry.base.rotationY = rotY;
     entry.seatedOn = best.mesh ? best.mesh.name : 'slate';
+    const support = measureSupport(entry, best.mesh);
     placed.push(mesh);
-    return { x, z, y: contactY, surface: entry.seatedOn };
+    return {
+      x,
+      z,
+      y: contactY,
+      surface: entry.seatedOn,
+      ...support,
+    };
   }
 
   function measureGap(entry, placedWithoutSelf) {
@@ -434,9 +498,8 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
   }
 
   function profileDropletCount(profile) {
-    // Guidance: ULTRA 40–100, HIGH 25–60, MEDIUM 10–30, LOW several.
-    const base = profile?.droplets ?? 24;
-    return Math.max(4, Math.min(100, Math.round(base)));
+    const base = profile?.droplets ?? 14;
+    return Math.max(0, Math.min(28, Math.round(base)));
   }
 
   function updateDroplets() {
@@ -452,31 +515,47 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
     const maxCount = droplets.instanceMatrix.count;
     const total = Math.min(wanted, maxCount);
     const rnd = mulberry32(9001 + currentComposition.length * 131 + total * 17);
-    // Weight candidates by stone footprint area so droplets spread naturally.
-    const pool = [];
-    for (const entry of stones) {
+    const groups = stones.map((entry) => {
       const size = entry.geometry.boundingBox.getSize(new THREE.Vector3());
-      const weight = Math.max(1, Math.round(size.x * size.z * 18));
-      for (const index of entry.dropCandidates) {
-        for (let w = 0; w < weight; w += 1) pool.push([entry, index]);
-      }
-    }
-    if (pool.length === 0) {
+      return {
+        entry,
+        weight: Math.max(0.1, size.x * size.z),
+        indexes: [...entry.dropCandidates],
+      };
+    });
+    if (groups.every((group) => group.indexes.length === 0)) {
       droplets.count = 0;
       return;
     }
     for (let i = 0; i < total; i += 1) {
-      const [entry, index] = pool[Math.floor(rnd() * pool.length)];
+      const eligible = groups.filter((group) => group.indexes.length > 0);
+      if (eligible.length === 0) break;
+      const weightSum = eligible.reduce((sum, group) => sum + group.weight, 0);
+      let pick = rnd() * weightSum;
+      let selected = eligible[eligible.length - 1];
+      for (const group of eligible) {
+        pick -= group.weight;
+        if (pick <= 0) {
+          selected = group;
+          break;
+        }
+      }
+      const candidateSlot = Math.floor(rnd() * selected.indexes.length);
+      const index = selected.indexes[candidateSlot];
+      selected.indexes[candidateSlot] = selected.indexes[selected.indexes.length - 1];
+      selected.indexes.pop();
+      const entry = selected.entry;
       const pos = entry.geometry.attributes.position;
       const normal = entry.geometry.attributes.normal;
       tmpPos.fromBufferAttribute(pos, index);
       tmpNormal.fromBufferAttribute(normal, index).normalize();
       tmpPos.applyMatrix4(entry.mesh.matrixWorld);
       tmpNormal.transformDirection(entry.mesh.matrixWorld).normalize();
-      const baseRadius = 0.014 + rnd() * 0.022;
+      const baseRadius = 0.016 + rnd() * 0.022;
+      const lensHeight = baseRadius * (0.3 + rnd() * 0.14);
       tmpQuat.setFromUnitVectors(up, tmpNormal);
-      tmpPos.addScaledVector(tmpNormal, baseRadius * 0.3);
-      tmpScale.set(baseRadius, baseRadius * 0.58, baseRadius);
+      tmpPos.addScaledVector(tmpNormal, baseRadius * 0.06);
+      tmpScale.set(baseRadius, lensHeight, baseRadius);
       tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
       droplets.setMatrixAt(i, tmpMatrix);
     }
@@ -517,7 +596,15 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
 
   function applyMaterial(next = {}) {
     if (disposed) return;
-    materialSettings = { ...materialSettings, ...next };
+    const nextMode = next.dropletMode === 'transmission' || next.dropletMode === 'fresnel'
+      ? next.dropletMode
+      : dropletMode;
+    materialSettings = { ...materialSettings, ...next, dropletMode: nextMode };
+    if (nextMode !== dropletMode) {
+      dropletMode = nextMode;
+      droplets.material = dropletMaterials[dropletMode];
+      droplets.userData.dropletMode = dropletMode;
+    }
     updateBasaltMaterial(basalt, materialSettings);
     if (next.droplets !== undefined) {
       dropletsEnabled = Boolean(next.droplets);
@@ -560,6 +647,7 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
       vertices,
       droplets: droplets.count,
       dropletsEnabled,
+      dropletMode,
       invalidVertices: invalid,
       lowestY: Number.isFinite(minY) ? Number(minY.toFixed(4)) : 0,
       composition: currentComposition,
@@ -586,7 +674,7 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
     stonesGroup.remove(droplets);
     droplets.dispose();
     safeDispose(() => dropGeometry.dispose());
-    safeDispose(() => dropMaterial.dispose());
+    for (const lensMaterial of Object.values(dropletMaterials)) safeDispose(() => lensMaterial.dispose());
     safeDispose(() => basalt.dispose());
     stones.length = 0;
   }

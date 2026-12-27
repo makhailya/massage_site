@@ -1,6 +1,6 @@
 # Прогресс разработки
 
-Обновлено: 2026-12-27, SPA-003 и SPA-004 завершены, следующая — SPA-005.
+Обновлено: 2026-12-27, SPA-004A завершена локальным коммитом; следующая — SPA-005.
 
 ## Состояние
 
@@ -12,7 +12,8 @@
 - **SPA-001:** `7fb54ef47a1587c52d1503cedc69e57125068adc`.
 - **SPA-002:** `53fa46a9739b39b650c0c9ab338c6ed835b0d75b` + docs `1e6aa79`.
 - **SPA-004 (модули камней):** `99112ba` (`feat: SPA-004 basalt stones, procedural materials and compositions (modules)`).
-- **SPA-003 (свет/камера/интеграция):** `35f5931` (`feat: SPA-003 cinematic lighting, camera rig, hero scene and Scene Lab integration`); HEAD.
+- **SPA-003 (свет/камера/интеграция):** `35f5931`; HEAD до выполнения SPA-004A.
+- **SPA-004A:** текущая реализация в `feature/warm-serenity-3d`, локальный коммит; production/main не изменён, push/merge/deploy не выполнялись.
 - **Следующая задача:** SPA-005 — свеча и пламя.
 
 ## Завершено
@@ -30,23 +31,29 @@
   - `world/materials.js`: процедурный PBR-базальт (`onBeforeCompile`): 4 масштаба шума, минеральные вкрапления, влажная маска с clearcoat, dry roughness 0,45–0,75 / wet 0,12–0,24, metalness 0; вариация камней через атрибут `aStoneSeed`;
   - визуальные итерации (5 проходов с пиксельными метриками): кадрирование DETAIL, свет v1/v2 (пол не пересвечен, фон читается), мобильный горизонт (верх кадра 14,3→41,6 lum), материалы (bumpScale 0,016→0,055, минералы 0,62–0,88×0,72; dry p95 94,6 → soaked p95 135,1);
   - D-023: полностью процедурные камни/материалы/окружение — без GLB/текстур/HDR.
+- **SPA-004A (2026-12-27):**
+  - основная композиция заменена на 4 процедурных уплощённых камня: три stacked и малый front-right; `zen-stack` сохранён как ID, label — Zen Ritual;
+  - обновлены камни/посадка/LOD, базальт/сланец, свет и desktop/mobile camera; support gap/penetration считаются по независимой 7×7 сетке фактической нижней поверхности и ожидаемой опоры, нижние образцы кешируются на геометрию tier; мелкие водяные линзы используют один InstancedMesh; Fresnel default, transmission оставлен для сравнения;
+  - Scene Lab поддерживает локальный reference upload и режимы reference/render/side-by-side/overlay без второго canvas/context; production-пакет остаётся без Scene Lab и reference;
+  - full browser suite 43/43; пакетные проверки production и Scene Lab проходят; pytest 23 passed и ruff clean на существующей `.venv` основного checkout;
+  - визуально близок силуэт/раскладка, но процедурный базальт остаётся более гладким и темнее референса; свеча и пар — вне scope.
 
-## Проверки SPA-003/SPA-004 (итог)
+## Проверки SPA-003/SPA-004A (итог)
 
 - `package_site.py` + `check_site.py`: `OK: 4 HTML pages, 2 sitemap URLs, 0 JS imports…` — production без 3D (интеграция — SPA-011).
 - `package_scene_lab.py` + `check_site.py --allow-dev`: `OK: 5 HTML pages, 2 sitemap URLs, 37 JS imports…`.
-- `pytest -q`: 23 passed; `ruff check .`: clean.
-- `node --test tests/browser/*.test.mjs`: **36 passed** (8 core + 19 scene-lab + 9 hero-world; backend `angle-metal`).
-- Производительность (CPU/rAF pacing, 1280×800 DPR1 ULTRA): 60 fps, avg ~16,6 / p95 18,7 мс, 13 draw calls, 12 964 треугольников, 8 geometries/8 textures; DPR2 1440×900 → ratio 1,8, buffer 4 199 040 px ≤ 4,2 Мп; 12 циклов init/dispose — 0 активных контекстов/0 rAF; 10 циклов «композиция × качество» — счётчики стабильны.
-- Видимость: все 5 камней в кадре (NDC 8/8 углов) на 1440×900 и 390×844 во всех композициях и режимах, кроме осознанного макро-DETAIL (верхний камень целиком, соседние частично).
-- QA-артефакты: `~/Develop/archive/agent-runs/massage_site/2026-12-26-spa-004/` (tone-mapping/ 3, quality-comparison/ 4 + metrics, compositions/ 5, material-iterations/ 5, 3 видео, performance.json, browser-qa.json, SPA-004_REPORT.md, SPA-004-review.zip ≈ 16 МБ).
-- Локальный предпросмотр: `http://127.0.0.1:8132/massage_site/dev/scene-lab/` (LAN: `http://192.168.3.201:8132/…`), свежая сборка.
+- `node --test tests/browser/*.test.mjs`: **43 passed**, 0 failed; Chromium `angle-metal`, WebKit WebGL2 smoke passed. Core dispose-тест выводит ожидаемые injected-error diagnostics; browser QA зафиксировал 0 page/console errors.
+- `pytest -q`: 23 passed (одно предупреждение Starlette/httpx deprecation); `ruff check .`: clean. Использована существующая `.venv` основного checkout, без установки зависимостей.
+- ULTRA/DPR1: 60 fps, avg 16.67 / p95 18.6 ms, 17 calls, 212 500 renderer triangles, 10 geometries / 5 textures. ULTRA/DPR2: buffer 4 096 000 px ≤ 4.2 Mp. Все tier/DPR замеры и caveats — в `docs/PERFORMANCE.md` и внешнем отчёте.
+- Сравнение линз (ULTRA, DPR1, DETAIL): Fresnel 16 calls / 187 444 triangles; transmission 23 / 263 318. FPS — короткая CPU/rAF выборка, GPU timer не измерен.
+- QA-артефакты: `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-004a/` (14+ screenshot variants, 3 videos, `performance.json`, `browser-qa.json`, `SPA-004A_REPORT.md`, `SPA-004A-review.zip`).
+- Локальный предпросмотр: `http://127.0.0.1:8135/massage_site/dev/scene-lab/?composition=zen-stack&quality=HIGH`; iPhone (та же LAN): `http://192.168.3.244:8135/massage_site/dev/scene-lab/?composition=zen-stack&quality=HIGH`. Проверены HTTP 200, ready, render default, один canvas, четыре independently sampled contacts, ширины 390/1280 без overflow и без console/page errors.
 
 ## Известные проблемы и ограничения
 
 - FPS headless — CPU/rAF pacing, не GPU-таймер; реальные устройства — SPA-018.
 - `PCFSoftShadowMap` удалён в r188 — используются `PCFShadowMap`/`BasicShadowMap`.
-- Визуальная приёмка в этой сессии выполнена программным PIL-анализом скриншотов (яркость/контраст/зоны); ручной просмотр владельцем — при ревью по ссылкам предпросмотра.
+- Визуальные captures SPA-004A вручную проверены вместе с локальным референсом; владелец может провести финальную приёмку по preview-ссылкам. Метрики не заменяют реальный device/GPU perf-тест SPA-018.
 - `assets.js`, `StageRegistry`/scissor не создавались (D-016, D-023): процедурные ассеты не требуют манифеста.
 - Production `index.html` 3D не подключает — интеграция в SPA-011; `pages.yml` paths не менялись.
 - Ambient-цикл камеры 24 с намеренно медленный; scroll-driven камера — SPA-010.

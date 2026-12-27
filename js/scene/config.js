@@ -6,10 +6,10 @@ export const TIERS = ['ULTRA', 'HIGH', 'MEDIUM', 'LOW', 'STATIC'];
 
 /** Render profiles, ordered from highest to lowest. See docs/ARCHITECTURE.md §3.4. */
 export const PROFILES = deepFreeze({
-  ULTRA: { name: 'ULTRA', dprCap: 2.0, maxPixels: 4_200_000, segments: 64, droplets: 72, shadows: { enabled: true, type: 'PCF', mapSize: 2048 } },
-  HIGH: { name: 'HIGH', dprCap: 1.75, maxPixels: 3_200_000, segments: 48, droplets: 48, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
-  MEDIUM: { name: 'MEDIUM', dprCap: 1.5, maxPixels: 2_200_000, segments: 36, droplets: 24, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
-  LOW: { name: 'LOW', dprCap: 1.25, maxPixels: 1_400_000, segments: 24, droplets: 10, shadows: { enabled: true, type: 'BASIC', mapSize: 512 } },
+  ULTRA: { name: 'ULTRA', dprCap: 2.0, maxPixels: 4_200_000, segments: 144, droplets: 28, shadows: { enabled: true, type: 'PCF', mapSize: 2048 } },
+  HIGH: { name: 'HIGH', dprCap: 1.75, maxPixels: 3_200_000, segments: 112, droplets: 22, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
+  MEDIUM: { name: 'MEDIUM', dprCap: 1.5, maxPixels: 2_200_000, segments: 72, droplets: 14, shadows: { enabled: true, type: 'PCF', mapSize: 1024 } },
+  LOW: { name: 'LOW', dprCap: 1.25, maxPixels: 1_400_000, segments: 48, droplets: 8, shadows: { enabled: true, type: 'BASIC', mapSize: 512 } },
   STATIC: { name: 'STATIC', dprCap: 0, maxPixels: 0, segments: 0, droplets: 0, shadows: { enabled: false, type: 'NONE', mapSize: 0 } },
 });
 
@@ -50,7 +50,7 @@ export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOB
 export const COMPOSITIONS = ['zen-stack', 'natural-spa', 'editorial-hero'];
 
 export const COMPOSITION_LABELS = deepFreeze({
-  'zen-stack': 'Zen Stack',
+  'zen-stack': 'Zen Ritual',
   'natural-spa': 'Natural SPA',
   'editorial-hero': 'Editorial Hero',
 });
@@ -69,11 +69,12 @@ export const LIGHTING_DEFAULTS = deepFreeze({
 
 export const MATERIAL_DEFAULTS = deepFreeze({
   basaltColor: '#242424',
-  roughness: 0.5,
+  roughness: 0.62,
   wetness: 0.55,
-  relief: 0.55,
-  mineral: 0.5,
+  relief: 0.34,
+  mineral: 0.38,
   droplets: true,
+  dropletMode: 'fresnel',
 });
 
 export const SCENE_LIMITS = deepFreeze({

@@ -4,11 +4,11 @@ import { LIGHTING_DEFAULTS } from '../config.js';
 import { disposeObject3D, safeDispose } from '../core/lifecycle.js';
 
 const BASE_INTENSITY = Object.freeze({
-  key: 2.35,
-  fill: 1.35,
-  rim: 2.0,
-  hemi: 0.42,
-  environment: 1.0,
+  key: 1.8,
+  fill: 0.82,
+  rim: 2.15,
+  hemi: 0.26,
+  environment: 0.66,
 });
 
 function panel(scene, { width, height, position, rgb, intensity, lookAt = [0, 0.5, 0] }) {
@@ -27,16 +27,16 @@ export function buildStudioEnvironment(renderer) {
   envScene.background = new THREE.Color().setRGB(0.012, 0.011, 0.01, THREE.LinearSRGBColorSpace);
 
   // Large warm key softbox, upper-left-front.
-  panel(envScene, { width: 8.5, height: 6.5, position: [-4.6, 5.0, 4.2], rgb: [1.0, 0.64, 0.34], intensity: 7.2 });
-  // Cool-neutral fill panel, right side.
-  panel(envScene, { width: 9.0, height: 7.0, position: [6.2, 2.2, 1.8], rgb: [0.52, 0.63, 0.8], intensity: 1.3 });
-  // Golden rim strip behind the scene.
-  panel(envScene, { width: 1.1, height: 8.0, position: [2.0, 4.2, -6.5], rgb: [1.0, 0.56, 0.26], intensity: 11.0 });
-  // Second thin warm kicker for asymmetric edge highlights.
-  panel(envScene, { width: 0.55, height: 5.5, position: [-5.5, 2.6, -3.8], rgb: [1.0, 0.7, 0.42], intensity: 6.0 });
+  panel(envScene, { width: 8.2, height: 6.5, position: [-4.6, 5.0, 4.2], rgb: [1.0, 0.64, 0.34], intensity: 5.4 });
+  // Restrained cool-neutral fill panel, right side.
+  panel(envScene, { width: 9.0, height: 7.0, position: [6.2, 2.2, 1.8], rgb: [0.52, 0.63, 0.8], intensity: 0.82 });
+  // Narrow golden rim strip behind the stack.
+  panel(envScene, { width: 0.9, height: 8.0, position: [2.0, 4.2, -6.5], rgb: [1.0, 0.56, 0.26], intensity: 9.0 });
+  // A soft second kicker keeps the broken silhouettes readable.
+  panel(envScene, { width: 0.55, height: 5.5, position: [-5.5, 2.6, -3.8], rgb: [1.0, 0.7, 0.42], intensity: 4.8 });
   // Faint overhead bounce and a dark floor that keeps reflections grounded.
-  panel(envScene, { width: 6.0, height: 4.0, position: [0.5, 8.0, 0.2], rgb: [0.72, 0.7, 0.66], intensity: 0.55, lookAt: [0, 0, 0] });
-  panel(envScene, { width: 22, height: 22, position: [0, -4.2, 0], rgb: [0.16, 0.14, 0.125], intensity: 0.6, lookAt: [0, 0, 0] });
+  panel(envScene, { width: 6.0, height: 4.0, position: [0.5, 8.0, 0.2], rgb: [0.72, 0.7, 0.66], intensity: 0.4, lookAt: [0, 0, 0] });
+  panel(envScene, { width: 22, height: 22, position: [0, -4.2, 0], rgb: [0.16, 0.14, 0.125], intensity: 0.35, lookAt: [0, 0, 0] });
   // Dark vertical flags shape the negative spaces in reflections.
   panel(envScene, { width: 2.4, height: 7.0, position: [-1.2, 2.8, 7.5], rgb: [0.02, 0.018, 0.016], intensity: 1.0 });
   panel(envScene, { width: 2.2, height: 7.0, position: [3.0, 2.6, 7.2], rgb: [0.015, 0.014, 0.014], intensity: 1.0 });
@@ -84,7 +84,12 @@ export function createLighting({ renderer, scene, quality }) {
   const hemi = new THREE.HemisphereLight(0x9fa8b6, 0x16110d, BASE_INTENSITY.hemi);
   hemi.name = 'hemi-fill';
 
-  scene.add(key, key.target, fill, fill.target, rim, rim.target, hemi);
+  // Low-energy, non-geometric placeholder for a future warm source behind/right.
+  const candleGlow = new THREE.PointLight(0xff9b58, 0.16, 3.8, 2);
+  candleGlow.name = 'future-candle-glow';
+  candleGlow.position.set(2.85, 1.55, -0.55);
+
+  scene.add(key, key.target, fill, fill.target, rim, rim.target, hemi, candleGlow);
 
   function updateShadowBounds() {
     const extent = Math.max(1.5, shadowExtent);
@@ -116,6 +121,7 @@ export function createLighting({ renderer, scene, quality }) {
     fill.intensity = BASE_INTENSITY.fill * settings.fill;
     rim.intensity = BASE_INTENSITY.rim * settings.rim;
     hemi.intensity = BASE_INTENSITY.hemi * (0.55 + 0.45 * settings.fill);
+    candleGlow.intensity = 0.16 * settings.key;
     scene.environmentIntensity = BASE_INTENSITY.environment * settings.environment;
     applyShadowQuality(quality.profile);
   }
@@ -143,7 +149,7 @@ export function createLighting({ renderer, scene, quality }) {
 
   function getStats() {
     return {
-      lights: 4,
+      lights: 5,
       keyIntensity: key.intensity,
       fillIntensity: fill.intensity,
       rimIntensity: rim.intensity,
@@ -158,7 +164,7 @@ export function createLighting({ renderer, scene, quality }) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    scene.remove(key, key.target, fill, fill.target, rim, rim.target, hemi);
+    scene.remove(key, key.target, fill, fill.target, rim, rim.target, hemi, candleGlow);
     if (key.shadow.map) {
       safeDispose(() => key.shadow.map.dispose());
       key.shadow.map = null;
@@ -180,6 +186,7 @@ export function createLighting({ renderer, scene, quality }) {
     fill,
     rim,
     hemi,
+    candleGlow,
     envTexture,
     applySettings,
     applyQuality,
