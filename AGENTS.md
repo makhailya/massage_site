@@ -5,7 +5,7 @@
 ## Проект
 
 - Личный сайт массажиста Ильи Маханека: `https://makhailya.github.io/massage_site/`.
-- Хостинг: только GitHub Pages (project subpath). Runtime: статические HTML/CSS/JS, ES Modules, Three.js/WebGL2/GLSL, GSAP/ScrollTrigger, локальные ассеты. Без backend, платных API, CDN и крупных фреймворков.
+- Хостинг: только GitHub Pages (project subpath). Runtime: статические HTML/CSS/JS, ES Modules, Three.js/WebGL2/GLSL, нативная прокрутка, локальные ассеты. Без backend, платных API, CDN и крупных фреймворков.
 - Ветка разработки 3D: `feature/warm-serenity-3d`. `main` — production: не пушить, не мержить, не деплоить без прямого решения владельца.
 - Не трогать существующие ветки/worktree владельца; не делать `reset --hard`, `clean -fd`, force push, удаление веток/worktree.
 

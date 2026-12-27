@@ -411,3 +411,16 @@ Lighthouse 13.8, 5 независимых mobile + 5 desktop Chrome headless M4 
 | Desktop | 100 → 100 | 0 → 0 | 282,05 → 282,12 | 0 → 0 | 100 / 100 / 100 |
 
 GPU timer M4 ANGLE Metal, 48 валидных замеров на stage/profile; Hero→Finale p95 (мс): desktop 1280×800 DPR1 ULTRA 10,82→9,22; DPR2 12,79→12,24; mobile 390×844 DPR2 MEDIUM 6,12→4,79, 430×932 DPR3 6,94→5,47. Кадровый бюджет ~60/30 FPS. Один canvas переносится, вне stage loop не работает; 10 циклов 24/8 geometry/texture, 18 programs, 1 active context без роста. Пакет 72→75 файлов, 7 365 933→7 444 535 B, JS gzip 502 731→505 356 B; два новых оптимизированных WebP 56 880 B суммарно. 90/90 browser, 23/23 pytest, Ruff clean. Внешняя сеть/физический iPhone и длительный thermal benchmark не проверены. Артефакты в ~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-017/.
+
+
+## SPA-018–021 — финальный аудит RC1 (27–28 декабря 2026)
+
+Runtime fix c993d43: подтверждённый P1 WebKit smooth focus scroll за открытым модальным окном; scoped отмена/guard, backdrop containment, нулевое смещение 0/30 против 1/12 и 437px до. Визуал и исходный GPU-код не менялись.
+
+15 независимых Lighthouse 13.8 Chrome M4 ANGLE Metal, production pack с фактическим LEGACY_REPAIR_URL; все отчёты, devtoolslogs и 15 traces сохранены. Mobile Perf 98–100 (медиана 99), TBT 81–153,83 ms (медиана 103,5), LCP 1051,75 ms; Desktop Perf 100 во всех, TBT 0, LCP 281,984 ms. Accessibility/Best Practices/SEO 100 во всех, CLS 0. Сравнение SPA-017: 99/100, TBT 105,5/0, LCP 1051,9/282,1. Старый холодный выброс (73/1654) не повторился в 10 mobile запусках; это не гарантия невозможности повторения.
+
+Отдельно фактический cold fresh 292,3 ms до WebGL ready, warm cache 153,8 ms и 0KiB resource transfer. CPU4× + 1,6Mbps/150 ms — ready 14 468 ms, initial LCP 1340 ms, max long task 52 ms; CPU6× без сети — ready 706,1 ms, max long task 72 ms. Локальный HTTP без gzip, поэтому сеть консервативна; HTML и CTA доступны до 3D. Неhero нижние якоря не грузят Three.js, при #contact stage finale ready ~893,8ms. Дубликатов URL resource entries в 13 профилях нет. Диагностический прогон marks: host 8,0, progressive world 49,5, PMREM 13,8, compileAsync 38,7 ms; без модификации релизного пакета и без примеси в LH.
+
+Два независимых live stress по 610+ секунд и 30 stage циклов каждый: один context/renderer, 24 geometry, 8 textures, 18 programs, один reflection target, ~60 FPS, steady pending RAF=1, без прогрессирующего роста heap/CDP listeners. Физическое устройство/термобюджет не подтверждены. Firefox headless не смог запуститься в данной среде (RenderCompositorSWGL), не выдаётся за проверенный двигатель. Final browser regression 95/95 +23 pytest, Ruff clean, axe 26 фаз/диалогов без violations; 139 текстовых пиксельных проб проходят, 108 Tab visits без скрытого focus. Video-caption incomplete — вручную проверить наличие речи/значимого аудио и добавить точные субтитры при необходимости.
+
+Фактическая Pages-сборка: 75 файлов / 7 419 453 B, без dev/скрытых файлов/локальных путей/типовых секретов; два независимых git archive дают одинаковый manifest SHA-256. Production 40 файлов / 4 621 922 B, исходные 23 медиа неизменны. Все артефакты и полные результаты в ~/Develop/archive/agent-runs/massage_site/2026-12-27-warm-serenity-3d-rc1/. RC1 CONDITIONAL GO, перед публикацией физический iPhone и решение владельца; remote main/deployment не изменены.
