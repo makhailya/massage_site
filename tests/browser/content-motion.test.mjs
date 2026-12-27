@@ -99,6 +99,9 @@ test('manual video dialog opens only on user gesture, scroll stays contained and
     const {result}=await cdp.send('Runtime.evaluate',{expression:'document'});
     const modalListeners=async()=> (await cdp.send('DOMDebugger.getEventListeners',{objectId:result.objectId})).listeners.filter(x=>['wheel','touchstart','touchmove'].includes(x.type)).length;
     const initialListeners=await modalListeners();
+    const {result:windowResult}=await cdp.send('Runtime.evaluate',{expression:'window'});
+    const rootScrollListeners=async()=> (await cdp.send('DOMDebugger.getEventListeners',{objectId:windowResult.objectId})).listeners.filter(x=>x.type==='scroll').length;
+    const initialRootScroll=await rootScrollListeners();
     assert.equal(requests.some(r=>r.includes('massage-intro.mp4')),false);
     await cta.click();const dialog=page.locator('.film-dialog');
     assert.ok(await dialog.evaluate(el=>el.open));
@@ -115,11 +118,13 @@ test('manual video dialog opens only on user gesture, scroll stays contained and
     assert.equal(await cta.evaluate(el=>document.activeElement===el),true);
     assert.ok(await page.locator('body').evaluate(el=>el.classList.contains('motion-content-active')));
     assert.equal(await modalListeners(),initialListeners);
+    assert.equal(await rootScrollListeners(),initialRootScroll);
     for(let i=0;i<2;i++){
-      await cta.click();assert.equal(await modalListeners(),initialListeners+3);
+      await cta.click();assert.equal(await modalListeners(),initialListeners+3);assert.equal(await rootScrollListeners(),initialRootScroll+1);
       await page.keyboard.press('Escape');
       await page.waitForFunction(()=>!document.querySelector('.film-player'));
       assert.equal(await modalListeners(),initialListeners);
+      assert.equal(await rootScrollListeners(),initialRootScroll);
     }
     await cdp.detach();
   });

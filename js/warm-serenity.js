@@ -253,6 +253,18 @@
     modalScroll?.abort();
     modalScroll = new AbortController();
     const signal = modalScroll.signal;
+    // WebKit can queue a smooth focus scroll just before showModal(). Abort it
+    // without changing root overflow/position, then contain any late root scroll.
+    const left = window.scrollX;
+    let top = window.scrollY;
+    const stopRootScroll = () => {
+      top = Math.min(top, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+      if (Math.abs(window.scrollY - top) > 1 || Math.abs(window.scrollX - left) > 1) {
+        window.scrollTo({left, top, behavior:'instant'});
+      }
+    };
+    window.scrollTo({left, top, behavior:'instant'});
+    window.addEventListener('scroll', stopRootScroll, {passive:true,signal});
     let touch = null;
     const canScroll = (target, delta, x, y) => {
       const r = modal.getBoundingClientRect();

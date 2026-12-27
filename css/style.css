@@ -989,8 +989,10 @@ details > .text-link { margin-bottom: .8rem; }
 }
 
 .motion-paused .film-frame .film-frame__play { transform: none; transition: none; }
-.film-dialog:modal { overscroll-behavior: contain; }
-.film-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+/* Native focus scrolling must not start a smooth background transition while modal. */
+html:has(dialog[open]) { scroll-behavior: auto; }
 
 /* SPA-015–017: pressed paper, a reading gallery, then a return to the ritual. */
 .gift {
