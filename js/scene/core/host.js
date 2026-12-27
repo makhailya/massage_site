@@ -30,7 +30,7 @@ export class SceneHost {
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
-    canvas.style.touchAction = 'none';
+    canvas.style.touchAction = 'pan-y pinch-zoom';
     this.canvas = canvas;
 
     this._onLost = (event) => {

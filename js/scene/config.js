@@ -45,7 +45,7 @@ export const CAMERA = deepFreeze({
   sideOffset: [1, 0.2, 0.04],
 });
 
-export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOBILE'];
+export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOBILE', 'CANDLE', 'WATER'];
 
 export const COMPOSITIONS = ['zen-stack', 'natural-spa', 'editorial-hero'];
 
@@ -75,6 +75,16 @@ export const MATERIAL_DEFAULTS = deepFreeze({
   mineral: 0.67,
   droplets: true,
   dropletMode: 'fresnel',
+});
+
+export const CANDLE_DEFAULTS = deepFreeze({
+  enabled: true, flameIntensity: 1, flickerStrength: 1, flickerSpeed: 1,
+  lightIntensity: 1, waxGlow: 1,
+});
+
+export const WATER_DEFAULTS = deepFreeze({
+  enabled: true, waveAmplitude: 1, waveSpeed: 1, reflectionStrength: 1,
+  reflectionQuality: 'AUTO', rippleStrength: 1, rippleFrequency: 1,
 });
 
 export const SCENE_LIMITS = deepFreeze({

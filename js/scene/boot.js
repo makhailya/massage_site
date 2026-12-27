@@ -1,6 +1,6 @@
 /** Feature gate, lazy import of the 3D app, fallback and environment reactions. */
 import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
-import { isRenderTier, isValidTier } from './config.js';
+import { isValidTier } from './config.js';
 
 function motionQuery() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -33,7 +33,7 @@ export function probeWebGL2() {
   }
 }
 
-export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null, composition = 'zen-stack', cameraMode = 'CINEMATIC', lighting = null, material = null } = {}) {
+export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null, composition = 'zen-stack', cameraMode = 'CINEMATIC', lighting = null, material = null, candle = null, water = null } = {}) {
   const registry = new DisposableRegistry();
   const listeners = new Set();
   let disposed = false;
@@ -44,7 +44,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
   let loading = false;
   let generation = 0;
   let tearingDown = false;
-  let manual = isRenderTier(manualTier) ? manualTier : null;
+  let manual = isValidTier(manualTier) ? manualTier : null;
   let forceStatic = isValidTier(manualTier) && manualTier === 'STATIC';
   let pausedFlag = Boolean(paused);
   let reducedMotion = Boolean(motionQuery()?.matches);
@@ -83,7 +83,9 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
       composition: appSnap ? appSnap.composition : composition,
       cameraMode: appSnap ? appSnap.cameraMode : cameraMode,
       lighting: appSnap ? appSnap.lighting : null,
-      material: appSnap ? appSnap.material : null,
+      material: appSnap ? appSnap.material : material,
+      candle: appSnap ? appSnap.candle : candle,
+      water: appSnap ? appSnap.water : water,
       toneMapping: appSnap ? appSnap.toneMapping : null,
       loop: appSnap ? appSnap.loop : null,
       contextLost: appSnap ? appSnap.contextLost : false,
@@ -137,6 +139,11 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     const current = app;
     app = null;
     if (current) {
+      // Preserve current user settings across STATIC/reduced-motion recreation.
+      const saved = current.getPreset?.();
+      if (saved) {
+        ({ composition, cameraMode, lighting, material, candle, water } = saved);
+      }
       tearingDown = true;
       try {
         current.dispose();
@@ -230,6 +237,8 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
           cameraMode,
           lighting,
           material,
+          candle,
+          water,
         });
         // Guard against dispose / gate change / newer generation while creating.
         if (disposed || token !== generation) {
@@ -388,6 +397,9 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     setCameraProgress: (value) => forward('setCameraProgress', value),
     applyLighting: (settings) => forward('applyLighting', settings),
     applyMaterial: (settings) => forward('applyMaterial', settings),
+    applyCandle: (settings) => forward('applyCandle', settings),
+    applyWater: (settings) => forward('applyWater', settings),
+    testRipple: () => forward('testRipple'),
     applyPreset: (preset) => forward('applyPreset', preset),
     resetAll: () => forward('resetAll'),
     dispose,

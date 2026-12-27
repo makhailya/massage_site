@@ -57,6 +57,7 @@
               <option value="HIGH">HIGH</option>
               <option value="MEDIUM">MEDIUM</option>
               <option value="LOW">LOW</option>
+              <option value="STATIC">STATIC</option>
             </select>
           </label>
           <label class="field" for="composition">
@@ -76,6 +77,8 @@
               <option value="TOP">Top</option>
               <option value="SIDE">Side</option>
               <option value="MOBILE">Mobile</option>
+              <option value="CANDLE">Candle detail</option>
+              <option value="WATER">Water detail</option>
             </select>
           </label>
         </div>
@@ -163,6 +166,91 @@
           </div>
         </section>
 
+        <label class="field" for="effects-mode">
+          <span class="field__label">Элементы сцены</span>
+          <select id="effects-mode" class="select">
+            <option value="both">Камни, свеча и вода</option>
+            <option value="none">Только камни</option>
+            <option value="candle">Камни и свеча</option>
+            <option value="water">Камни и вода</option>
+          </select>
+        </label>
+
+        <section class="group" aria-labelledby="legend-candle">
+          <h2 class="group__title" id="legend-candle">Candle</h2>
+          <label class="check" for="candle-enabled">
+            <input id="candle-enabled" type="checkbox" checked data-candle="enabled">
+            <span>Включить</span>
+          </label>
+          <div class="range">
+            <label for="candle-flameIntensity">Яркость пламени</label>
+            <input id="candle-flameIntensity" type="range" min="0" max="2" step="0.05" value="1" data-candle="flameIntensity">
+            <output for="candle-flameIntensity" data-out="candle-flameIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-flickerStrength">Сила мерцания</label>
+            <input id="candle-flickerStrength" type="range" min="0" max="2" step="0.05" value="1" data-candle="flickerStrength">
+            <output for="candle-flickerStrength" data-out="candle-flickerStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-flickerSpeed">Скорость мерцания</label>
+            <input id="candle-flickerSpeed" type="range" min="0" max="2" step="0.05" value="1" data-candle="flickerSpeed">
+            <output for="candle-flickerSpeed" data-out="candle-flickerSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-lightIntensity">Свет свечи</label>
+            <input id="candle-lightIntensity" type="range" min="0" max="2" step="0.05" value="1" data-candle="lightIntensity">
+            <output for="candle-lightIntensity" data-out="candle-lightIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="candle-waxGlow">Свечение воска</label>
+            <input id="candle-waxGlow" type="range" min="0" max="2" step="0.05" value="1" data-candle="waxGlow">
+            <output for="candle-waxGlow" data-out="candle-waxGlow">1.00</output>
+          </div>
+        </section>
+
+        <section class="group" aria-labelledby="legend-water">
+          <h2 class="group__title" id="legend-water">Water</h2>
+          <label class="check" for="water-enabled">
+            <input id="water-enabled" type="checkbox" checked data-water="enabled">
+            <span>Включить</span>
+          </label>
+          <div class="range">
+            <label for="water-waveAmplitude">Амплитуда волн</label>
+            <input id="water-waveAmplitude" type="range" min="0" max="2" step="0.05" value="1" data-water="waveAmplitude">
+            <output for="water-waveAmplitude" data-out="water-waveAmplitude">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-waveSpeed">Скорость волн</label>
+            <input id="water-waveSpeed" type="range" min="0" max="2" step="0.05" value="1" data-water="waveSpeed">
+            <output for="water-waveSpeed" data-out="water-waveSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-reflectionStrength">Сила отражений</label>
+            <input id="water-reflectionStrength" type="range" min="0" max="2" step="0.05" value="1" data-water="reflectionStrength">
+            <output for="water-reflectionStrength" data-out="water-reflectionStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-rippleStrength">Сила кругов</label>
+            <input id="water-rippleStrength" type="range" min="0" max="2" step="0.05" value="1" data-water="rippleStrength">
+            <output for="water-rippleStrength" data-out="water-rippleStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="water-rippleFrequency">Частота кругов</label>
+            <input id="water-rippleFrequency" type="range" min="0" max="2" step="0.05" value="1" data-water="rippleFrequency">
+            <output for="water-rippleFrequency" data-out="water-rippleFrequency">1.00</output>
+          </div>
+          <label class="field" for="water-reflectionQuality">
+            <span class="field__label">Отражения</span>
+            <select id="water-reflectionQuality" class="select" data-water="reflectionQuality">
+              <option value="AUTO">По профилю качества</option>
+              <option value="PLANAR">Плоскостные + аналитические</option>
+              <option value="ANALYTIC">Аналитические</option>
+            </select>
+          </label>
+          <button type="button" class="control" id="btn-test-ripple">Test ripple</button>
+        </section>
+
         <section class="group" aria-labelledby="legend-comparison">
           <h2 class="group__title" id="legend-comparison">Reference comparison</h2>
           <div class="field">
@@ -200,7 +288,7 @@
         <button type="button" class="link-btn" id="btn-debug" aria-pressed="false">Debug HUD</button>
         <button type="button" class="link-btn" id="btn-clean">Без интерфейса</button>
       </div>
-      <p class="hint" id="lab-message" role="status" aria-live="polite">Мышь или палец — вращение в режиме Orbit, колесо или pinch — масштаб. Esc — выйти из режима без интерфейса.</p>
+      <p class="hint" id="lab-message" role="status" aria-live="polite">Мышь или палец — вращение в режиме Orbit, колесо или pinch — масштаб. Коснитесь воды для кругов. Esc — показать интерфейс.</p>
     </aside>
 
     <section class="hud" id="hud" aria-label="Debug HUD" hidden></section>

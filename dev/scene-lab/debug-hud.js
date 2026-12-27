@@ -26,6 +26,9 @@ function buildRows(root) {
     ['geometries', 'Geometries'],
     ['textures', 'Textures'],
     ['programs', 'Programs'],
+    ['flame', 'Пламя / свет'],
+    ['reflection', 'Отражения / target'],
+    ['ripples', 'Круги / буфер'],
     ['webgl', 'WebGL'],
     ['pause', 'Пауза'],
     ['visibility', 'Видимость'],
@@ -70,6 +73,12 @@ export function createDebugHud({ mount, getState, refreshMs = 250 }) {
     values.geometries.textContent = info ? format(info.memory.geometries) : '—';
     values.textures.textContent = info ? format(info.memory.textures) : '—';
     values.programs.textContent = info ? format(info.programs) : '—';
+    const world = state.world;
+    const flame = world?.flameState, candle = world?.candleDiagnostics, water = world?.waterDiagnostics;
+    values.flame.textContent = flame && candle ? `${flame.intensity.toFixed(2)} / ${candle.lightIntensity.toFixed(2)}` : '—';
+    values.reflection.textContent = water ? `${water.reflectionMode} / ${water.reflectionSize ? water.reflectionSize + '²' : '—'}` : '—';
+    values.ripples.textContent = water ? `${water.activeRipples} / ${water.rippleCapacity}` : '—';
+
     values.webgl.textContent = host
       ? host.contextLost
         ? 'WebGL2 · контекст потерян'

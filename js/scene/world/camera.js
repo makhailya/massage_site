@@ -1,6 +1,7 @@
 /** Cinematic photographic camera rig with independent desktop/mobile framing (SPA-003). */
 import * as THREE from '../../vendor/three/three.module.js';
 import { CAMERA, CAMERA_MODES, isCameraMode } from '../config.js';
+import { candlePosition } from './candle.js';
 
 const DEFAULT_FRAME = Object.freeze({
   center: new THREE.Vector3(0, 0.55, 0),
@@ -11,7 +12,7 @@ const DEFAULT_FRAME = Object.freeze({
 const MODE_FOV = Object.freeze({
   CINEMATIC: 33,
   MOBILE: 38,
-  DETAIL: 32,
+  DETAIL: 32, CANDLE: 30, WATER: 37,
   TOP: 34,
   SIDE: 34,
   ORBIT: 33,
@@ -40,7 +41,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
   let currentMode = isCameraMode(mode) ? mode : 'CINEMATIC';
   let progress = 0;
   let elapsed = 0;
-  let motionEnabled = true;
+  let motionEnabled = true, showCandle = false;
   let orbitActive = false;
   const orbitTarget = new THREE.Vector3(0, 0.55, 0);
 
@@ -79,6 +80,14 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
       dir = directionFromOffset(CAMERA.desktopOffset);
       return { position: target.clone().addScaledVector(dir, fitDistance(radius * 1.12, fov, aspect)), target, fov };
     }
+    if (modeName === 'CANDLE') {
+      const origin=candlePosition(currentComposition);target.set(origin[0],.93,origin[2]);dir=directionFromOffset([.72,.35,1]);
+      return {position:target.clone().addScaledVector(dir,fitDistance(.49,fov,aspect)),target,fov};
+    }
+    if (modeName === 'WATER') {
+      target.set(2.77,.25,-.11);dir=directionFromOffset([1.54,.79,1.34]);
+      return {position:target.clone().addScaledVector(dir,fitDistance(1.25,fov,aspect)),target,fov};
+    }
     if (modeName === 'DETAIL') {
       target.copy(frame.detailPoint);
       dir = directionFromOffset(CAMERA.detailOffset);
@@ -98,14 +107,15 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
       dir = directionFromOffset(CAMERA.mobileOffset);
       // Portrait screens fit by width: use less headroom and lift the group so the
       // stones sit above centre, with warm backdrop in the upper frame.
-      radius *= currentComposition === 'zen-stack' ? 0.76 : 0.9;
+      radius *= currentComposition === 'zen-stack' ? (showCandle ? .87 : .76) : .9;
+      if(showCandle && currentComposition==='zen-stack') target.x+=.34;
       target.y += currentComposition === 'zen-stack' ? 0.57 : 0.22;
     } else {
       dir = directionFromOffset(CAMERA.desktopOffset);
       if (currentComposition === 'zen-stack') {
         // Keep the ritual to the right of the page's future text column.
         target.x -= Math.min(1.19, Math.max(0.43, aspect * 0.625)) * reframe + 0.11*THREE.MathUtils.smoothstep(reframe,1.0,1.25);
-        target.y += 0.21;
+        target.y += showCandle ? .145 : .21;
       } else if (currentComposition === 'editorial-hero') {
         target.x -= 0.78;
         radius += 0.78;
@@ -113,7 +123,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     }
     const margin = mobile ? 1.0 : 1.06;
     let baseDistance = fitDistance(radius * margin, fov, aspect);
-    if (!mobile && currentComposition === 'zen-stack') baseDistance *= 0.643 * reframe;
+    if (!mobile && currentComposition === 'zen-stack') baseDistance *= (showCandle ? .673 : .643) * reframe;
     const dolly = 1 + (0.5 - THREE.MathUtils.clamp(p, 0, 1)) * 0.16;
     const position = target.clone().addScaledVector(dir, baseDistance * dolly);
     target.y += (THREE.MathUtils.clamp(p, 0, 1) - 0.5) * 0.1;
@@ -343,6 +353,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     setComposition,
     setMode,
     setProgress,
+    setRitualFraming(enabled) { showCandle=Boolean(enabled); },
     setMotionEnabled(value) {
       motionEnabled = Boolean(value);
     },

@@ -1005,7 +1005,7 @@ test('12 init/dispose cycles plus late dispose leave no canvases, contexts, rAF 
   }
 });
 
-test('mobile viewport 390x844 has no overflow and canvas owns touch gestures', async () => {
+test('mobile viewport 390x844 has no overflow and preserves scroll/pinch outside Orbit', async () => {
   const { context, page, errors } = await newInstrumentedContext(browser, {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
@@ -1034,7 +1034,12 @@ test('mobile viewport 390x844 has no overflow and canvas owns touch gestures', a
     assert.ok(layout.scrollHeight <= 1, `vertical page overflow ${layout.scrollHeight}`);
     assert.ok(layout.panelLeft >= 0 && layout.panelRight <= 390, 'panel inside viewport');
     assert.ok(layout.panelBottom >= 0, 'panel visible in viewport');
-    assert.equal(layout.touchAction, 'none');
+    // SPA-006: only deliberate orbit mode captures touch gestures.
+    assert.equal(layout.touchAction, 'pan-y pinch-zoom');
+    await page.selectOption('#camera-mode', 'ORBIT');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#scene canvas')).touchAction === 'none');
+    await page.selectOption('#camera-mode', 'CINEMATIC');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#scene canvas')).touchAction === 'pan-y pinch-zoom');
     assertNoErrors(errors);
   } finally {
     await context.close();

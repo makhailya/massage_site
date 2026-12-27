@@ -1,6 +1,7 @@
 /** Hero scene: seamless studio backdrop, slate stage, basalt stones, lighting and camera (SPA-003/004). */
 import * as THREE from '../../vendor/three/three.module.js';
 import {
+  CANDLE_DEFAULTS, WATER_DEFAULTS,
   LIGHTING_DEFAULTS,
   MATERIAL_DEFAULTS,
   SCENE_LIMITS,
@@ -12,6 +13,8 @@ import { createLighting } from './lighting.js';
 import { createCameraRig } from './camera.js';
 import { createSlateMaterial, setContactPads, updateSlateMaterial } from './materials.js';
 import { createStoneField } from './stones.js';
+import { createCandle } from './candle.js';
+import { createWater } from './water.js';
 
 const BACKGROUND_HEX = 0x100e0c;
 const BACKGROUND_CSS = '#100e0c';
@@ -209,6 +212,7 @@ export function createHeroScene({
   cameraMode = 'CINEMATIC',
   lighting: initialLighting = {},
   material: initialMaterial = {},
+  candle: initialCandle = {}, water: initialWater = {},
   motionEnabled = true,
 }) {
   let disposed = false;
@@ -281,11 +285,19 @@ export function createHeroScene({
     settings: material,
   });
 
+  const candle = createCandle(root,quality.profile,initialCandle,currentComposition);
+  const water = createWater({root,renderer,camera,profile:quality.profile,input:initialWater,ground,slate,stones:stones.stones,candle});
+
+  function applyCandle(next) {
+    const result=candle.apply(next);cameraRig.setRitualFraming(result.enabled);water.refreshObjects();water.update(0);return result;
+  }
+
   const cameraRig = createCameraRig({
     camera,
     composition: currentComposition,
     mode: cameraMode,
   });
+  cameraRig.setRitualFraming(candle.settings().enabled);
   cameraRig.setMotionEnabled(motionEnabled);
 
   function applyToneMapping() {
@@ -318,6 +330,7 @@ export function createHeroScene({
     if (disposed || !isComposition(name)) return false;
     currentComposition = name;
     stones.setComposition(name);
+    candle.setComposition(name);water.refreshObjects();
     cameraRig.setComposition(name, { immediate });
     // Recompute frame then move the camera smoothly (or immediately for tests).
     applyStoneFrame({ immediate });
@@ -362,6 +375,7 @@ export function createHeroScene({
   function applyQuality(profile) {
     if (disposed) return;
     stones.applyQuality(profile);
+    candle.applyQuality(profile);water.applyQuality(profile);
     lights.applyQuality(profile);
     syncFocus();
     if (cameraRig.mode !== 'ORBIT') cameraRig.update(0);
@@ -369,7 +383,7 @@ export function createHeroScene({
 
   function onResize(width, height) {
     if (disposed) return;
-    cameraRig.setAspect(width, height);
+    cameraRig.setAspect(width, height);water.refreshObjects();
   }
 
   function setWireframe(enabled) {
@@ -380,6 +394,7 @@ export function createHeroScene({
   function update(frame) {
     if (disposed) return;
     cameraRig.update(frame.delta);
+    candle.update(frame.delta); water.update(frame.delta);
   }
 
   function resetCamera() {
@@ -395,6 +410,7 @@ export function createHeroScene({
     applyToneMapping();
     stones.applyMaterial(material);
     stones.reset();
+    applyCandle(CANDLE_DEFAULTS);water.apply(WATER_DEFAULTS);
     for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.93);
     cameraRig.reset({ immediate: true });
   }
@@ -403,6 +419,9 @@ export function createHeroScene({
     const stoneStats = stones.getStats();
     return {
       ...stoneStats,
+      candle: candle.settings(), water:water.settings(),
+      flameState:{...candle.state,position:candle.state.position.toArray()},
+      candleDiagnostics:candle.getStats(),waterDiagnostics:water.getStats(),
       composition: currentComposition,
       lighting: { ...lighting },
       camera: cameraRig.getState(),
@@ -420,6 +439,8 @@ export function createHeroScene({
   function dispose() {
     if (disposed) return;
     disposed = true;
+    safeDispose(() => water.dispose());
+    safeDispose(() => candle.dispose());
     scene.remove(root);
     root.remove(ground, slate);
     safeDispose(() => groundGeometry.dispose());
@@ -446,7 +467,9 @@ export function createHeroScene({
     slate,
     stones,
     lights,
-    cameraRig,
+    cameraRig, candle, water,
+    applyCandle,applyWater:water.apply,getCandle:candle.settings,getWater:water.settings,
+    testRipple:water.testRipple,waterPointer:water.pointer,beforeRender:water.beforeRender,onContextRestored:water.onContextRestored,
     setComposition,
     setCameraMode,
     setCameraProgress,

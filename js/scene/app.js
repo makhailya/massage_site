@@ -1,6 +1,6 @@
 /** SceneApp: orchestrates quality, host, hero world, loop, visibility and lifecycle. */
 import * as THREE from '../vendor/three/three.module.js';
-import { CAMERA, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
+import { CAMERA, CANDLE_DEFAULTS, WATER_DEFAULTS, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
 import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
 import { FrameLoop } from './core/loop.js';
 import { QualityManager } from './core/quality.js';
@@ -31,6 +31,8 @@ export function createSceneApp({
   cameraMode = 'CINEMATIC',
   lighting = null,
   material = null,
+  candle = null,
+  water = null,
 } = {}) {
   if (!container) throw new Error('SceneApp requires a container');
 
@@ -98,6 +100,8 @@ export function createSceneApp({
       cameraMode: world ? world.camera.mode : cameraMode,
       lighting: world ? world.lighting : null,
       material: world ? world.material : null,
+      candle: hero ? hero.getCandle() : null,
+      water: hero ? hero.getWater() : null,
       toneMapping: world ? world.toneMapping : null,
       pixelBudget: isRenderTier(quality.tier) ? PROFILES[quality.tier].maxPixels : 0,
     };
@@ -160,6 +164,7 @@ export function createSceneApp({
         }
       }
       hero.update(frame);
+      hero.beforeRender?.();
       host.render(scene, camera);
       if (frame.rawDelta > 0) {
         const event = quality.recordFrame(frame.rawDelta * 1000);
@@ -181,7 +186,7 @@ export function createSceneApp({
 
   function requestRender() {
     if (disposed || contextLost || contextRestoreFailed || !loop || state.status !== 'ready') return false;
-    if (loop.running) return true; // the active loop will draw the next frame anyway
+    if (renderingFrame || loop.running) return true; // never render recursively inside a frame task
     loop.renderOnce();
     return true;
   }
@@ -209,6 +214,7 @@ export function createSceneApp({
       hero.applyQuality(profile);
       hero.applyLighting(hero.getLighting());
       updateCameraAspect();
+      hero.onContextRestored?.();
       loop.renderOnce();
       state.status = 'ready';
       notify();
@@ -252,6 +258,8 @@ export function createSceneApp({
       cameraMode: isCameraMode(cameraMode) ? cameraMode : 'CINEMATIC',
       lighting: lighting || {},
       material: material || {},
+      candle: candle || {},
+      water: water || {},
     });
     // Apply the starting profile (DPR/pixel budget/shadows/shadow-map size) before the first frame.
     const initialProfile = quality.profile;
@@ -261,6 +269,32 @@ export function createSceneApp({
     updateCameraAspect();
 
     loop.onFrame(onFrame);
+
+    // Touch taps are accepted only on release; scrolling/pinch cancel the gesture.
+    let tap = null;
+    const canvas = host.canvas;
+    const ripple = (event, kind) => {
+      if (!canRun() || hero.cameraRig.mode === 'ORBIT') return;
+      if (hero.waterPointer(event.clientX, event.clientY, kind)) requestRender();
+    };
+    canvas.style.touchAction = cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
+    lifecycle.addListener(canvas, 'pointerdown', (event) => {
+      if (event.pointerType === 'touch') {
+        tap = event.isPrimary && !tap ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+      } else if (event.button === 0) ripple(event, 'down');
+    }, { passive: true });
+    lifecycle.addListener(canvas, 'pointermove', (event) => {
+      if (event.pointerType === 'touch') {
+        if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8) tap = null;
+      } else if (event.pointerType === 'mouse' && event.buttons === 0) ripple(event, 'move');
+    }, { passive: true });
+    lifecycle.addListener(canvas, 'pointerup', (event) => {
+      if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= 8) ripple(event, 'down');
+      tap = null;
+    }, { passive: true });
+    lifecycle.addListener(canvas, 'pointercancel', () => { tap = null; });
+    lifecycle.addListener(canvas, 'pointerleave', () => { tap = null; });
+
 
     // Visibility of the scene element inside the viewport.
     if (typeof IntersectionObserver !== 'undefined') {
@@ -356,6 +390,8 @@ export function createSceneApp({
       cameraMode: world ? world.camera.mode : cameraMode,
       lighting: world ? world.lighting : sanitizeLighting({}),
       material: world ? world.material : sanitizeMaterial({}),
+      candle: hero ? hero.getCandle() : { ...CANDLE_DEFAULTS },
+      water: hero ? hero.getWater() : { ...WATER_DEFAULTS },
       wireframe,
     };
   }
@@ -434,6 +470,7 @@ export function createSceneApp({
     setCameraMode(mode, options = {}) {
       if (disposed || !isCameraMode(mode)) return false;
       hero.setCameraMode(mode, options);
+      host.canvas.style.touchAction = mode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
       notify();
       requestRender();
       return true;
@@ -459,6 +496,26 @@ export function createSceneApp({
       requestRender();
       return result;
     },
+    applyCandle(next = {}) {
+      if (disposed) return null;
+      const result = hero.applyCandle(next);
+      notify();
+      requestRender();
+      return result;
+    },
+    applyWater(next = {}) {
+      if (disposed) return null;
+      const result = hero.applyWater(next);
+      notify();
+      requestRender();
+      return result;
+    },
+    testRipple() {
+      if (!canRun()) return false;
+      const result = hero.testRipple();
+      if (result) requestRender();
+      return result;
+    },
     applyPreset(preset = {}) {
       if (disposed || !preset || typeof preset !== 'object') return false;
       if (preset.tier !== undefined) {
@@ -467,7 +524,12 @@ export function createSceneApp({
       if (isComposition(preset.composition)) hero.setComposition(preset.composition, { immediate: true });
       if (preset.lighting) hero.applyLighting(preset.lighting);
       if (preset.material) hero.applyMaterial(preset.material);
-      if (isCameraMode(preset.cameraMode)) hero.setCameraMode(preset.cameraMode, { immediate: true });
+      if (preset.candle && typeof preset.candle === 'object') hero.applyCandle(preset.candle);
+      if (preset.water && typeof preset.water === 'object') hero.applyWater(preset.water);
+      if (isCameraMode(preset.cameraMode)) {
+        hero.setCameraMode(preset.cameraMode, { immediate: true });
+        host.canvas.style.touchAction = preset.cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
+      }
       if (preset.wireframe !== undefined) {
         wireframe = Boolean(preset.wireframe);
         hero.setWireframe(wireframe);
@@ -479,6 +541,7 @@ export function createSceneApp({
     resetAll() {
       if (disposed) return;
       hero.resetAll();
+      host.canvas.style.touchAction = 'pan-y pinch-zoom';
       wireframe = false;
       hero.setWireframe(false);
       notify();

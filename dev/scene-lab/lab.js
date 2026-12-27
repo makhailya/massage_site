@@ -2,6 +2,8 @@
 import { bootScene } from '../../js/scene/boot.js';
 import {
   CAMERA_MODES,
+  CANDLE_DEFAULTS,
+  WATER_DEFAULTS,
   COMPOSITIONS,
   HUD,
   LIGHTING_DEFAULTS,
@@ -9,7 +11,7 @@ import {
   TONE_MAPPINGS,
   isCameraMode,
   isComposition,
-  isRenderTier,
+  isValidTier,
 } from '../../js/scene/config.js';
 import { createDebugHud } from './debug-hud.js';
 
@@ -46,6 +48,8 @@ const compositionSelect = document.getElementById('composition');
 const cameraSelect = document.getElementById('camera-mode');
 const toneSelect = document.getElementById('tone-mapping');
 const importInput = document.getElementById('import-file');
+const effectsSelect = document.getElementById('effects-mode');
+const btnTestRipple = document.getElementById('btn-test-ripple');
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -94,6 +98,22 @@ function initialMaterial() {
   };
 }
 
+function initialEffectSettings(name, defaults) {
+  const values = {};
+  for (const [key, value] of Object.entries(defaults)) {
+    if (key === 'enabled') values[key] = boolParam(name, value);
+    else if (typeof value === 'number') values[key] = clamp(numberParam(key, value), 0, 2);
+    else {
+      const mode = (params.get(key) || value).toUpperCase();
+      values[key] = ['AUTO', 'PLANAR', 'ANALYTIC'].includes(mode) ? mode : value;
+    }
+  }
+  return values;
+}
+
+const initialCandleSettings = initialEffectSettings('candle', CANDLE_DEFAULTS);
+const initialWaterSettings = initialEffectSettings('water', WATER_DEFAULTS);
+
 const initialQualityRaw = (params.get('quality') || '').toUpperCase();
 const initialCompositionRaw = (params.get('composition') || 'zen-stack').toLowerCase();
 const initialCameraRaw = (params.get('camera') || params.get('cameraMode') || 'CINEMATIC').toUpperCase();
@@ -119,11 +139,13 @@ let disposedLab = false;
 const boot = bootScene({
   container: stage,
   paused: params.get('paused') === '1',
-  manualTier: isRenderTier(initialQualityRaw) ? initialQualityRaw : null,
+  manualTier: isValidTier(initialQualityRaw) ? initialQualityRaw : null,
   composition: initialComposition,
   cameraMode: initialCameraMode,
   lighting: initialLightingSettings,
   material: initialMaterialSettings,
+  candle: initialCandleSettings,
+  water: initialWaterSettings,
 });
 
 const hud = createDebugHud({
@@ -174,7 +196,7 @@ function setComparisonMode(mode) {
   const app = boot.app;
   if (app?.host) {
     app.host.resize();
-    app.host.render(app.scene, app.camera);
+    app.requestRender();
   }
 }
 
@@ -269,6 +291,21 @@ function syncUiFromWorld() {
     }
   }
 
+  const candle = snap.candle || initialCandleSettings;
+  const water = snap.water || initialWaterSettings;
+  for (const [name, settings] of [['candle', candle], ['water', water]]) {
+    for (const input of document.querySelectorAll(`[data-${name}]`)) {
+      const key = input.dataset[name];
+      if (key === 'enabled') input.checked = settings.enabled;
+      else {
+        input.value = String(settings[key]);
+        const out = document.querySelector(`[data-out="${name}-${key}"]`);
+        if (out) out.textContent = formatValue(key, settings[key]);
+      }
+    }
+  }
+  effectsSelect.value = candle.enabled ? (water.enabled ? 'both' : 'candle') : (water.enabled ? 'water' : 'none');
+  if (app?.domElement) app.domElement.style.touchAction = cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
   compositionSelect.value = composition;
   cameraSelect.value = cameraMode;
   btnAutoRotate.setAttribute('aria-pressed', String(autoRotate));
@@ -331,6 +368,7 @@ function ensureControls(app) {
       controls.autoRotate = autoRotate;
       controls.autoRotateSpeed = 0.65;
       controls.enabled = boot.getState().cameraMode === 'ORBIT';
+      app.domElement.style.touchAction = controls.enabled ? 'none' : 'pan-y pinch-zoom';
       controls.addEventListener('change', onControlsChange);
       controls.addEventListener('start', onControlsStart);
       controls.update(0);
@@ -417,11 +455,13 @@ function renderState(snap) {
   btnCopy.disabled = !active;
   importInput.disabled = !active;
   qualitySelect.disabled = snap.status === 'error';
-  qualitySelect.value = snap.auto ? '' : snap.manualTier || '';
+  qualitySelect.value = snap.manualTier === 'STATIC' ? 'STATIC' : snap.auto ? '' : snap.manualTier || '';
   compositionSelect.disabled = !active;
   cameraSelect.disabled = !active;
   toneSelect.disabled = !active;
-  for (const input of document.querySelectorAll('[data-light], [data-mat]')) input.disabled = !active;
+  for (const input of document.querySelectorAll('[data-light], [data-mat], [data-candle], [data-water]')) input.disabled = !active;
+  effectsSelect.disabled = !active;
+  btnTestRipple.disabled = !active || snap.paused || !snap.water?.enabled;
   btnDebug.disabled = !active && snap.status !== 'static';
 
   if (active) syncUiFromWorld();
@@ -605,6 +645,25 @@ for (const input of document.querySelectorAll('[data-mat]')) {
   });
   input.addEventListener('change', () => scheduleMaterial());
 }
+
+// --- Candle and water -------------------------------------------------------
+for (const name of ['candle', 'water']) {
+  const method = name === 'candle' ? 'applyCandle' : 'applyWater';
+  for (const input of document.querySelectorAll(`[data-${name}]`)) {
+    input.addEventListener('input', () => {
+      const key = input.dataset[name];
+      const value = input.type === 'checkbox' ? input.checked : input.tagName === 'SELECT' ? input.value : Number(input.value);
+      boot[method]({ [key]: value });
+    });
+  }
+}
+effectsSelect.addEventListener('change', () => {
+  const mode = effectsSelect.value;
+  boot.applyPreset({ candle: { enabled: mode === 'candle' || mode === 'both' }, water: { enabled: mode === 'water' || mode === 'both' } });
+});
+btnTestRipple.addEventListener('click', () => {
+  setMessage(boot.testRipple() ? 'Круг на воде создан.' : 'Нет доступного участка воды в кадре или сцена на паузе.');
+});
 
 // --- Quality, HUD, presets, clean mode --------------------------------------
 

@@ -91,11 +91,17 @@ js/
       quality.js                # QualityManager: профили, pixel budget, адаптация по frame time
       lifecycle.js              # DisposableRegistry, addListener/addObserver, disposeObject3D
     world/
-      hero-scene.js             # hero-мир: фон, slate-сцена, свет+камера+камни, тон-маппинг, dispose
-      camera.js                 # CameraRig: 6 режимов, переходы, ambient-цикл, setProgress
+      hero-scene.js             # hero-мир: фон, slate, камни, свеча, вода, свет, камера и dispose
+      camera.js                 # CameraRig: 8 режимов, включая CANDLE/WATER, ambient-цикл, setProgress
       lighting.js               # key/fill/rim/hemi + процедурная PMREM-студия, тени по tier
       stones.js                 # 4 детерминированных уплощённых камня, композиции, посадка, водяные линзы
       materials.js              # процедурный PBR: basalt (влажность/минералы/рельеф) + slate
+      candle.js                 # воск, фитиль, FlameState, point light, свечение
+      water.js                  # поверхность, tier, переиспользуемый буфер кругов, raycast
+      reflections.js            # low-res proxy planar pass на том же renderer
+    shaders/
+      flame.js                  # деформируемая объёмная оболочка + ядро и полупрозрачные границы
+      water.js                  # волны, Fresnel, гибридное отражение, рябь
   vendor/
     three/
       three.module.js           # Three.js 0.188.0 (MIT), официальная сборка npm
@@ -105,7 +111,7 @@ js/
       README.md                 # версия, источник, sha256, правила обновления
 dev/
   scene-lab/
-    index.html                  # + LIGHTING/MATERIAL/CAMERA/COMPOSITION панели, пресеты JSON
+    index.html                  # LIGHTING/MATERIAL/CAMERA/CANDLE/WATER, пресеты JSON
     lab.css
     lab.js
     debug-hud.js
@@ -121,6 +127,8 @@ tests/
     scene-lab-qa.mjs           # QA-сборка SPA-002 (артефакты)
     hero-world-qa.mjs          # QA-сборка SPA-003/004 (артефакты)
     spa-004a-qa.mjs            # Zen Ritual: виды, локальное сравнение, tier/DPR и видео
+    living-ritual.test.mjs     # свеча/вода, touch, пресеты, target lifecycle, context restore
+    spa-006-qa.py              # необязательная локальная визуальная/GPU проверка (Python Playwright)
 ```
 
 Целевые модули последующих задач (создаются только вместе с реальным поведением):
@@ -128,8 +136,8 @@ tests/
 ```text
 js/scene/core/scroll.js         # SPA-010: нативный ScrollController
 js/scene/core/input.js          # SPA-009: указатель/touch
-js/scene/world/{candle,water,steam,botanicals,particles,postfx}.js
-js/scene/shaders/{steam,water,flame}.glsl.js
+js/scene/world/{steam,botanicals,particles,postfx}.js
+js/scene/shaders/steam.glsl.js
 js/scene/{certificate,finale}.js
 assets/{models,textures,env}/   # только локальные лицензированные ресурсы (см. D-023)
 ```
@@ -209,6 +217,14 @@ assets/{models,textures,env}/   # только локальные лицензи
 - **SPA-011:** 3D-canvas монтируется в `.hero` поверх статического `picture`, ниже текста/кнопок; `aria-hidden="true"`, `pointer-events:none`; fallback-изображения сохраняются; `warm-serenity.js` не разрастается 3D-кодом; существующая ручная пауза связывается с `SceneApp.setPaused`.
 - **Будущие сцены:** второй stage и общий canvas/scissor — только по ADR D-016 после появления реальной необходимости; лёгкие эффекты карточек/портрета/отзывов могут оставаться DOM/CSS 3D.
 - **Workflow:** `pages.yml` уже отслеживает `js/**`, `assets/**`, `css/**`; добавление `dev/**` в paths не требуется и запрещено (dev не публикуется). `check-site.yml` продолжает проверять production-пакет.
+
+### 3.9. Живая свеча и вода (SPA-005/006)
+
+- `createHeroScene` владеет свечой и водой. Контроллеры имеют `applyCandle`, `applyWater`, геттеры настроек, `testRipple`, `waterPointer`, `beforeRender`, `onContextRestored` и явный `dispose`. `SceneApp` обновляет `FlameState` и воду из прежнего FrameLoop, выполняет ограниченный reflection pass перед обычным рендером. Вода читает позицию, интенсивность пламени; свет, форма, свечение воска синхронизированы. Никаких независимых циклов на эффектах.
+- ULTRA/HIGH по умолчанию: небольшой planar target с упрощённой отражённой сценой + аналитический блик пламени. MEDIUM/LOW: аналитические силуэты и блики, без дополнительного pass по умолчанию. Вручную можно переключить стратегию. Slate-геометрия proxy заимствуется, остальные proxy-ресурсы принадлежат reflection manager; один target одновременно, переключение освобождает старый. При context restore target обновляется. Это не физически точное отражение всех деталей и не рефракция.
+- Круги живут 4,5 с; фиксированный пул, ограниченный tier. Pointer ray проверяет видимую часть плоскости (та же маска затухания, что в GLSL) и заслоняющую геометрию, сильный click/tap и слабый медленный hover. Контроллер app обрабатывает подтверждённый touch tap, отменяет drag/pinch, не вызывает preventDefault; `pan-y pinch-zoom` кроме намеренного ORBIT. UI и объекты не создают случайные волны.
+- Scene Lab: 4 комбинации эффектов; независимые ползунки; CANDLE/WATER camera; параметры URL `candle=0&water=0`, `flameIntensity=0`, `lightIntensity=0`, `reflectionQuality=ANALYTIC|PLANAR|AUTO`; остальные параметры носят имена полей (числовые 0..2). JSON-пресет версии 1 расширен optional `candle`/`water`, старые пресеты остаются читаемыми. STATIC не создаёт постоянный WebGL-контекст; текущие настройки сохраняются при повторной инициализации.
+- Production по-прежнему не подключает 3D или dev Scene Lab. SPA-007/008/010/011 не начаты.
 
 ## 4. Открытые вопросы после SPA-001
 
