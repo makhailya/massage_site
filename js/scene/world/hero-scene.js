@@ -8,7 +8,7 @@ import {
   isCameraMode,
   isComposition,
 } from '../config.js';
-import { safeDispose } from '../core/lifecycle.js';
+import { DisposableRegistry, safeDispose } from '../core/lifecycle.js';
 import { createLighting } from './lighting.js';
 import { createCameraRig } from './camera.js';
 import { createSlateMaterial, setContactPads, updateSlateMaterial } from './materials.js';
@@ -204,7 +204,7 @@ function createSlateBandGeometry({ yTop, yBottom, scaleTop, scaleBottom }) {
   return geometry;
 }
 
-export function createHeroScene({
+function* buildHeroScene({
   renderer,
   scene,
   camera,
@@ -215,20 +215,31 @@ export function createHeroScene({
   material: initialMaterial = {},
   candle: initialCandle = {}, water: initialWater = {}, steam: initialSteam = {},
   motionEnabled = true,
-}) {
+}, resources) {
   let disposed = false;
   let wireframe = false;
   let lighting = sanitizeLighting(initialLighting);
   let material = sanitizeMaterial(initialMaterial);
   let currentComposition = isComposition(composition) ? composition : 'zen-stack';
   let progress = 0;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    resources.dispose();
+  }
 
   scene.background = createBackdropTexture();
   scene.fog = new THREE.FogExp2(BACKGROUND_HEX, 0.026);
+  resources.add(() => {
+    scene.background?.dispose?.();
+    scene.background = null;
+    scene.fog = null;
+  });
 
   const root = new THREE.Group();
   root.name = 'hero-world';
   scene.add(root);
+  resources.add(() => scene.remove(root));
 
   const groundGeometry = new THREE.PlaneGeometry(120, 120, 1, 1);
   // Dry dark studio floor, not a water surface. Its grazing highlights give
@@ -253,6 +264,7 @@ export function createHeroScene({
   ground.position.y = -0.19;
   ground.receiveShadow = true;
   root.add(ground);
+  resources.add(() => { groundGeometry.dispose(); groundMaterial.dispose(); });
 
   const slateTopGeometry = createSlateTopGeometry();
   const slateGeometries = [
@@ -276,8 +288,15 @@ export function createHeroScene({
     slate.add(layer);
   }
   root.add(slate);
+  resources.add(() => {
+    slateGeometries.forEach(geometry => safeDispose(() => geometry.dispose()));
+    slateMaterials.forEach(material => safeDispose(() => material.dispose()));
+  });
+  yield 'stage';
 
   const lights = createLighting({ renderer, scene, quality });
+  resources.add(() => lights.dispose());
+  yield 'lighting';
 
   const stones = createStoneField({
     group: root,
@@ -285,10 +304,16 @@ export function createHeroScene({
     composition: currentComposition,
     settings: material,
   });
+  resources.add(() => stones.dispose());
+  yield 'stones';
 
   const candle = createCandle(root,quality.profile,initialCandle,currentComposition);
+  resources.add(() => candle.dispose());
   const water = createWater({root,renderer,camera,profile:quality.profile,input:initialWater,ground,slate,stones:stones.stones,candle});
+  resources.add(() => water.dispose());
+  yield 'ritual';
   const steam = createSteam({root,renderer,camera,profile:quality.profile,input:initialSteam,stones:stones.stones,slate,candle,water});
+  resources.add(() => steam.dispose());
 
   function applyCandle(next) {
     const result=candle.apply(next);cameraRig.setRitualFraming(result.enabled);water.refreshObjects();water.update(0);return result;
@@ -299,6 +324,7 @@ export function createHeroScene({
     composition: currentComposition,
     mode: cameraMode,
   });
+  resources.add(() => cameraRig.dispose());
   cameraRig.setRitualFraming(candle.settings().enabled);
   cameraRig.setMotionEnabled(motionEnabled);
 
@@ -439,26 +465,6 @@ export function createHeroScene({
     };
   }
 
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    safeDispose(() => steam.dispose());
-    safeDispose(() => water.dispose());
-    safeDispose(() => candle.dispose());
-    scene.remove(root);
-    root.remove(ground, slate);
-    safeDispose(() => groundGeometry.dispose());
-    safeDispose(() => groundMaterial.dispose());
-    for (const geometry of slateGeometries) safeDispose(() => geometry.dispose());
-    for (const slateMaterial of slateMaterials) safeDispose(() => slateMaterial.dispose());
-    safeDispose(() => stones.dispose());
-    safeDispose(() => lights.dispose());
-    safeDispose(() => cameraRig.dispose());
-    if (scene.background && scene.background.isTexture) safeDispose(() => scene.background.dispose());
-    if (scene.background) scene.background = null;
-    scene.fog = null;
-  }
-
   // Initial setup.
   applyToneMapping();
   lights.applySettings(lighting);
@@ -495,4 +501,38 @@ export function createHeroScene({
     getStats,
     dispose,
   };
+
+}
+
+// Scene Lab keeps the synchronous contract; website yields between identical stages.
+export function createHeroScene(options) {
+  const resources = new DisposableRegistry();
+  const stages = buildHeroScene(options, resources);
+  try {
+    let result = stages.next();
+    while (!result.done) result = stages.next();
+    return result.value;
+  } catch (error) {
+    resources.dispose();
+    throw error;
+  }
+}
+
+export async function createHeroSceneProgressive(options, yieldTask, ensureInitializing) {
+  const resources = new DisposableRegistry();
+  const stages = buildHeroScene(options, resources);
+  try {
+    let result = stages.next();
+    while (!result.done) {
+      await yieldTask();
+      ensureInitializing();
+      result = stages.next();
+    }
+    return result.value;
+  } catch (error) {
+    resources.dispose();
+    throw error;
+  } finally {
+    stages.return();
+  }
 }

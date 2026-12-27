@@ -5,7 +5,7 @@ import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
 import { FrameLoop } from './core/loop.js';
 import { QualityManager, selectInitialTier } from './core/quality.js';
 import { SceneHost } from './core/host.js';
-import { createHeroScene, sanitizeLighting, sanitizeMaterial } from './world/hero-scene.js';
+import { createHeroScene, createHeroSceneProgressive, sanitizeLighting, sanitizeMaterial } from './world/hero-scene.js';
 
 function readEnvironment(container) {
   const width = Math.max(1, Math.round(container.clientWidth || container.getBoundingClientRect().width || 1));
@@ -260,7 +260,7 @@ export function createSceneApp({
   let loop;
   let hero;
 
-  const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
+  const yieldTask = () => globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
   function ensureInitializing() {
     if (disposed || contextLost || tuning?.cancelled?.()) throw new Error('Scene initialization cancelled');
   }
@@ -285,7 +285,7 @@ export function createSceneApp({
 
   function initializeWorld() {
     ensureInitializing();
-    hero = createHeroScene({
+    const worldOptions = {
       renderer: host.renderer,
       scene,
       camera,
@@ -297,7 +297,19 @@ export function createSceneApp({
       candle: candle || {},
       water: water || {},
       steam: steam || {},
-    });
+    };
+    if (tuning?.website) {
+      return createHeroSceneProgressive(worldOptions, yieldTask, ensureInitializing).then(world => {
+        hero = world;
+        return connectWorld();
+      });
+    }
+    hero = createHeroScene(worldOptions);
+    return connectWorld();
+  }
+
+  function connectWorld() {
+    ensureInitializing();
     // Apply the starting profile (DPR/pixel budget/shadows/shadow-map size) before the first frame.
     const initialProfile = quality.profile;
     hero.applyQuality(initialProfile);

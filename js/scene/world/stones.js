@@ -1,5 +1,6 @@
 /** Deterministic volcanic basalt stones: geometry, compositions, seating and droplets (SPA-004). */
 import * as THREE from '../../vendor/three/three.module.js';
+import { BAKED_STONE_LAYOUTS } from './stone-layouts.baked.js';
 import { COMPOSITIONS, MATERIAL_DEFAULTS, isComposition } from '../config.js';
 import { safeDispose } from '../core/lifecycle.js';
 import { createBasaltMaterial, setContactPads, createWaterLensMaterial, updateBasaltMaterial } from './materials.js';
@@ -204,7 +205,7 @@ export function geometryHasInvalidValues(geometry) {
   return false;
 }
 
-export function createStoneField({ group, quality, composition = 'zen-stack', settings = {}, onDroplets = null }) {
+export function createStoneField({ group, quality, composition = 'zen-stack', settings = {}, onDroplets = null, useBakedLayout = true }) {
   let disposed = false;
   let wireframe = false;
   let currentComposition = isComposition(composition) ? composition : 'zen-stack';
@@ -414,6 +415,30 @@ export function createStoneField({ group, quality, composition = 'zen-stack', se
 
   function layoutComposition(name) {
     const layout = COMPOSITION_LAYOUTS[name] || COMPOSITION_LAYOUTS['zen-stack'];
+    // Standard layouts depend only on deterministic geometry and segment count.
+    // The offline bake uses the same raycasts below, retaining exact contact diagnostics.
+    const baked = useBakedLayout && BAKED_STONE_LAYOUTS[segments]?.[name];
+    if (baked) {
+      for (let i = 0; i < stones.length; i += 1) {
+        const entry = stones[i], contact = baked.contacts[i];
+        entry.mesh.position.set(contact.x, contact.y, contact.z);
+        entry.mesh.rotation.set(0, layout[i][2], 0);
+        entry.base.position.copy(entry.mesh.position);
+        entry.base.rotationY = layout[i][2];
+        entry.seatedOn = contact.surface;
+      }
+      stonesGroup.updateMatrixWorld(true);
+      frame = {
+        center: new THREE.Vector3().fromArray(baked.frame.center),
+        radius: baked.frame.radius,
+        detailPoint: new THREE.Vector3().fromArray(baked.frame.detailPoint),
+      };
+      layoutStats = { contacts: baked.contacts.map(contact => ({...contact})), intersections: baked.intersections };
+      setContactPads(basalt, stones.map(e => e.mesh));
+      buildDropletCandidates();
+      updateDroplets();
+      return frame;
+    }
     for (const entry of stones) {
       entry.mesh.position.set(0, 0, 0);
       entry.mesh.rotation.set(0, 0, 0);

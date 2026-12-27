@@ -169,10 +169,11 @@ test('real pointer parallax and mobile steam tap; mobile navigation, reviews and
 });
 
 test('failed module import and shader compilation recover the visible poster, not a black canvas',async()=>{
-  for(const kind of ['import','shader']){
+  for(const kind of ['import','baked-layout','shader']){
     const {context,page}=await newInstrumentedContext(browser);
     try{
       if(kind==='import')await page.route('**/js/scene/app.js',route=>route.abort());
+      else if(kind==='baked-layout')await page.route('**/js/scene/world/stone-layouts.baked.js',route=>route.abort());
       else await page.route('**/js/scene/shaders/steam.js',async route=>{
         const body=fs.readFileSync(built.root+'/js/scene/shaders/steam.js','utf8').replace('void main(){','void main(){INVALID_SHADER_FOR_QA;');
         await route.fulfill({contentType:'text/javascript',body});
@@ -230,4 +231,45 @@ test('website resize, rotation, BFCache events and shutdown preserve position an
     await page.waitForFunction(()=>!document.querySelector('.hero canvas'));
     assert.equal(await page.evaluate(()=>window.__qa.activeContexts()),0);
   },{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+});
+
+test('progressive world initialization releases partial ownership when motion is disabled',async()=>{
+  const {context,page,errors}=await newInstrumentedContext(browser);
+  try{
+    await page.route('**/js/scene/world/hero-scene.js',async route=>{
+      const source=fs.readFileSync(built.root+'/js/scene/world/hero-scene.js','utf8');
+      const body=source.replace("yield 'lighting';","window.__startupStage='lighting';yield 'lighting';").replace('await yieldTask();','await new Promise(resolve=>setTimeout(resolve,150));await yieldTask();');
+      assert.notEqual(body,source);
+      await route.fulfill({contentType:'text/javascript',body});
+    });
+    await page.goto(server.url(''));
+    await page.waitForFunction(()=>window.__startupStage==='lighting');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>!document.querySelector('.hero canvas'));
+    assert.equal(await page.evaluate(()=>window.__qa.activeContexts()),0);
+    assert.equal(await page.locator('.hero').getAttribute('data-hero-state'),'poster');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await ready(page);
+    assert.equal(await page.locator('.hero canvas').count(),1);
+    assert.equal(await page.evaluate(()=>window.__qa.activeContexts()),1);
+    assertNoErrors(errors);
+  }finally{await context.close();}
+});
+
+test('same-tier resize preserves the renderer, shader programs and single canvas',async()=>{
+  await withPage('',async page=>{
+    await ready(page);
+    const get=async()=>page.evaluate(async path=>{
+      const a=(await import(path)).getHeroApp();
+      return {programs:a.host.renderer.info.programs.map(p=>p.id).sort((a,b)=>a-b),tier:a.getSnapshot().tier,contexts:window.__qa.activeContexts()};
+    },mod);
+    await page.evaluate(async path=>{const a=(await import(path)).getHeroApp();a.setManualTier(a.getSnapshot().tier);},mod);
+    await page.waitForTimeout(300);
+    const original=await get();
+    for(const viewport of [{width:1440,height:900},{width:1024,height:768},{width:1280,height:800}]){
+      await page.setViewportSize(viewport);await page.waitForTimeout(300);
+      assert.deepEqual(await get(),original);
+      assert.equal(await page.locator('.hero canvas').count(),1);
+    }
+  });
 });
