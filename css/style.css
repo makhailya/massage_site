@@ -576,11 +576,10 @@ details > .text-link { margin-bottom: .8rem; }
   html { scroll-behavior: smooth; }
   .hero__copy > :nth-child(1),
   .hero__copy > :nth-child(2),
-  .hero__copy > :nth-child(3),
-  .hero__copy > :nth-child(4) { animation: arrive .68s both; }
+  .hero__copy > :nth-child(3) { animation: arrive .68s both; }
   .hero__copy > :nth-child(2) { animation-delay: .08s; }
   .hero__copy > :nth-child(3) { animation-delay: .16s; }
-  .hero__copy > :nth-child(4) { animation-delay: .24s; }
+  .hero__copy > .actions { animation: arrive-actions .68s .24s both; }
   .hero__scene { transition: opacity .72s ease-in-out; }
   .hero__copy { transform: translateY(calc(var(--hero-progress) * -1.25rem)); }
   .hero__place { opacity: calc(1 - var(--hero-progress) * .2); }
@@ -596,6 +595,11 @@ details > .text-link { margin-bottom: .8rem; }
   }
   details:not([open])::details-content { block-size: 0; }
 
+}
+
+@keyframes arrive-actions {
+  from { transform: translateY(.65rem); }
+  to { transform: translateY(0); }
 }
 
 @keyframes arrive {
@@ -797,3 +801,244 @@ details > .text-link { margin-bottom: .8rem; }
 .motion-paused .hero__light { opacity: 0; }
 .motion-paused .hero__place { opacity: 1; }
 .motion-paused .contact__glow, .motion-paused .site-nav { animation: none; }
+
+/* Warm Serenity: from candlelight into the printed service menu. */
+.hero, .services {
+  --handoff-tones: linear-gradient(100deg, #34271d 0%, #59432f 40%, #8e6e52 74%, #514034 100%);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(2.5rem, 6vw, 5.2rem);
+  background: var(--handoff-tones);
+  mask-image: linear-gradient(to bottom, transparent, #000 99%);
+  pointer-events: none;
+}
+.hero__inner { z-index: 1; }
+.services {
+  --handoff: clamp(2.6rem, 5vw, 4.8rem);
+  position: relative;
+  isolation: isolate;
+  padding-top: calc(var(--handoff) + clamp(2rem, 4vw, 4.3rem));
+  background: #f7f1e7;
+}
+.services::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: var(--handoff);
+  background: var(--handoff-tones);
+  mask-image: linear-gradient(to bottom, #000 0%, #000c 18%, #0006 46%, #0002 74%, transparent 100%);
+}
+.services .section-heading {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  column-gap: clamp(1rem, 4vw, 4rem);
+  margin-bottom: clamp(1.3rem, 3vw, 2.8rem);
+}
+.services .section-heading .eyebrow { grid-column: 1 / -1; }
+.services .section-heading::after {
+  content: "";
+  align-self: end;
+  margin-bottom: .48em;
+  height: 1px;
+  background: linear-gradient(90deg, #aa8561, #d6c6b0 60%, transparent);
+}
+.services .price-list { display: grid; gap: .55rem; border: 0; }
+.services .price-row {
+  --card-stock: #ecdbc4;
+  --card-edge: #d3b99a;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(.65rem, 2vw, 1.65rem);
+  padding: clamp(.68rem, 1.2vw, 1.1rem) clamp(.85rem, 2.2vw, 2rem);
+  border: 1px solid var(--card-edge);
+  border-radius: .24rem;
+  background: linear-gradient(108deg, #fffcf4 0%, #fbf5eb 42%, var(--card-stock) 100%);
+  box-shadow: 0 .22rem .65rem #50311f0a;
+}
+.services .price-row:nth-child(2) { --card-stock: #eaddce; --card-edge: #cfb7a1; }
+.services .price-row:nth-child(3) { --card-stock: #e1dfd0; --card-edge: #c4beab; }
+.price-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at var(--lit-x, 18%) var(--lit-y, 0%), #fffdf4bc, transparent 65%);
+}
+.price-row::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #b59265 28%, transparent);
+  pointer-events: none;
+}
+.price-mark { width: clamp(1.65rem, 3.8vw, 3.1rem); height: auto; fill: #f2e4cf; stroke: #8e6e4b; stroke-width: 1; }
+.price-row h3 { font-size: clamp(1.6rem, 3vw, 2.65rem); line-height: 1; }
+.price-row .duration { margin-top: .13rem; font-size: .79rem; }
+.services .price-row strong { color: #473425; font-size: clamp(.97rem, 1.65vw, 1.34rem); white-space: nowrap; }
+.service-layout { align-items: start; gap: clamp(1.3rem, 4vw, 4.25rem); }
+.service-notes { padding: 0; background: none; border: 0; border-top: 1px solid var(--edge); border-radius: 0; }
+.service-note { border-bottom: 1px solid var(--edge); }
+.service-note + .service-note { border-top: 0; }
+.service-note summary { font-size: clamp(1.45rem, 2vw, 2rem); line-height: 1.15; }
+.service-note > p { font-size: .94rem; line-height: 1.48; }
+
+/* Portrait plate: original 3:4 photograph, uncropped, with an offset brass edge. */
+.about {
+  background: radial-gradient(ellipse at 18% 44%, #dfc5a861, transparent 53%), #efe3d2;
+}
+.about-spread { gap: clamp(2.2rem, 7.5vw, 7rem); }
+.about .portrait {
+  isolation: isolate;
+  width: min(81%, 21.5rem);
+  justify-self: center;
+  margin-bottom: 1.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: .18rem;
+  box-shadow: .2rem .7rem 1.6rem #50311f2a;
+}
+.portrait::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: .7rem -.7rem -.7rem .7rem;
+  border: 1px solid #aa815c;
+  pointer-events: none;
+}
+.about .portrait img { aspect-ratio: 3 / 4; width: 100%; height: auto; object-fit: contain; }
+.about .portrait figcaption {
+  inset: auto auto -.95rem -.85rem;
+  padding: .48rem .93rem;
+  border: 1px solid #d7ba98;
+  border-radius: .1rem;
+  color: #513827;
+  background: #f7ebd8;
+  box-shadow: 0 .2rem .6rem #42281214;
+  font-size: .78rem;
+}
+.about .story { max-width: 36.5rem; }
+.about .story h2 { max-width: 10ch; }
+.about .story .story__lead { font: 500 clamp(1.55rem, 2.7vw, 2.35rem)/1.13 var(--serif); color: #493524; }
+.about .story p:not(.eyebrow):not(.story__lead) { max-width: 45ch; line-height: 1.66; }
+.about .eyebrow, .atmosphere .eyebrow {
+  display: inline-flex; gap: .7rem; align-items: center;
+}
+.about .eyebrow::before, .atmosphere .eyebrow::before {
+  content: ""; height: 1px; width: 2rem; background: currentColor;
+}
+
+/* A portrait-format private screening; the link, poster and preview share one ratio. */
+.atmosphere {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: linear-gradient(118deg, #211710, #302116 62%, #20160f);
+}
+.atmosphere::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 74% 48%, #ad744147, transparent 56%);
+}
+.atmosphere::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: clamp(2.3rem, 4vw, 3.8rem);
+  background: linear-gradient(0deg, #f7f1e8, #e1ccae 12%, #987659a8 42%, transparent);
+  pointer-events: none;
+}
+.atmosphere__inner { gap: clamp(2.6rem, 7vw, 6.5rem); }
+.film-copy { max-width: 36rem; }
+.film-copy h2 { max-width: 13.4ch; }
+.film-copy .button { margin-top: 1.3rem; }
+.film-reel {
+  position: relative;
+  isolation: isolate;
+  width: min(72%, 21rem);
+  margin-block: .6rem;
+}
+.reel-keyline {
+  position: absolute;
+  z-index: -1;
+  inset: -.65rem .6rem auto -.65rem;
+  aspect-ratio: 9 / 16;
+  border: 1px solid #bd986864;
+  border-radius: .32rem;
+  pointer-events: none;
+}
+.film-frame { border: 0; border-radius: .3rem; background: #1c140e; box-shadow: .55rem 1.15rem 2.5rem #100b087a; }
+.film-frame img, .film-preview { object-fit: contain; }
+.film-frame__play { color: #fff5e3; background: #291d16d9; border-color: #ebcd9f; box-shadow: 0 .15rem 1rem #170e0952; }
+.film-frame:hover .film-frame__play, .film-frame:focus-visible .film-frame__play { color: var(--night); }
+
+@media (min-width: 45.0625rem) {
+  .about-spread { grid-template-columns: minmax(0, .86fr) minmax(0, 1fr); }
+  .film-reel { width: min(84%, 21rem, 38vh); }
+}
+@media (max-width: 45rem) {
+  .about .portrait { width: min(73%, 18rem); justify-self: start; margin-left: .85rem; }
+  .film-copy h2 { max-width: 13ch; }
+  .film-reel { width: min(70%, 17.5rem, 36svh); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion-content-active:not(.motion-paused) .hero::after {
+    height: calc(clamp(2.5rem, 6vw, 5.2rem) + 2.8rem);
+    transform-origin: bottom;
+    transform: scaleY(calc(.55 + var(--hero-progress, 0) * .45));
+  }
+  .motion-content-active:not(.motion-paused) .price-row::after {
+    transform-origin: left;
+    transform: scaleX(calc(.25 + var(--card-reveal, 1) * .75));
+  }
+  .motion-content-active:not(.motion-paused) .price-row {
+    --lit-x: var(--card-light-x, 18%);
+    --lit-y: var(--card-light-y, 0%);
+    transform: perspective(65rem) translateY(calc((1 - var(--card-reveal, 1)) * .65rem))
+      rotateX(var(--card-tilt-x, 0deg)) rotateY(var(--card-tilt-y, 0deg));
+  }
+  .motion-content-active:not(.motion-paused) .services .section-heading::after {
+    transform-origin: left;
+    transform: scaleX(calc(.88 + var(--services-progress, 1) * .12));
+  }
+  .motion-content-active:not(.motion-paused) .film-reel {
+    transform: translateY(calc((.5 - var(--video-progress, .5)) * .8rem)) scale(calc(.935 + var(--video-emphasis, .5) * .13));
+  }
+  .motion-content-active:not(.motion-paused) .film-frame { border-radius: calc(.75rem - var(--video-emphasis, .5) * .55rem); }
+  .motion-content-active:not(.motion-paused) .atmosphere::before { opacity: calc(1 - var(--video-emphasis, .5) * .6); }
+  .motion-content-active:not(.motion-paused) .film-copy {
+    transform: translateY(calc((.5 - var(--video-progress, .5)) * .7rem));
+  }
+  .motion-content-active:not(.motion-paused) .about .portrait {
+    transform: translateY(calc((.5 - var(--about-progress, .5)) * 1.6rem));
+  }
+  .motion-content-active:not(.motion-paused) .about .story {
+    transform: translateY(calc((var(--about-progress, .5) - .5) * .65rem));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* Interpolate only the pointer tilt: scroll reveal remains tied to absolute progress. */
+  .motion-content-active:not(.motion-paused) .price-row { transition: --card-tilt-x .18s ease-out, --card-tilt-y .18s ease-out; }
+}
+@property --card-tilt-x { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@property --card-tilt-y { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .motion-content-active:not(.motion-paused) .price-row:active::before { background: linear-gradient(110deg, #fff5dcad, transparent 70%); }
+}
+
+.motion-paused .film-frame .film-frame__play { transform: none; transition: none; }
+.film-dialog:modal { overscroll-behavior: contain; }
+.film-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }

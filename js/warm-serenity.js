@@ -168,6 +168,37 @@
   const playerTemplate = videoDialog.querySelector(".film-player-template");
   let player;
   let syncPreview = () => {};
+  let modalScroll;
+  function containFilmScroll() {
+    // Older WebKit ignores overscroll containment on a non-scrollable backdrop.
+    // These listeners exist only while the native modal is open; never lock the page root.
+    modalScroll?.abort();
+    modalScroll = new AbortController();
+    const signal = modalScroll.signal;
+    let touch = null;
+    const canScroll = (target, delta, x, y) => {
+      const r = videoDialog.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+      for (let el = target instanceof Element ? target : videoDialog; el && videoDialog.contains(el); el = el.parentElement) {
+        const max = el.scrollHeight - el.clientHeight;
+        if (max > 1 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)
+            && (delta < 0 ? el.scrollTop > 1 : el.scrollTop < max - 1)) return true;
+      }
+      return false;
+    };
+    document.addEventListener('wheel', event => {
+      if (!event.ctrlKey && event.deltaY && !canScroll(event.target,event.deltaY,event.clientX,event.clientY)) event.preventDefault();
+    }, {capture:true,passive:false,signal});
+    document.addEventListener('touchstart', event => {
+      touch = event.touches.length === 1 ? {x:event.touches[0].clientX,y:event.touches[0].clientY} : null;
+    }, {capture:true,passive:true,signal});
+    document.addEventListener('touchmove', event => {
+      if (!touch || event.touches.length !== 1) return;
+      const t=event.touches[0], dx=touch.x-t.clientX, dy=touch.y-t.clientY;
+      touch={x:t.clientX,y:t.clientY};
+      if (Math.abs(dy)>Math.abs(dx) && !canScroll(event.target,dy,t.clientX,t.clientY)) event.preventDefault();
+    }, {capture:true,passive:false,signal});
+  }
   if (typeof videoDialog.showModal === "function") {
     supportBackdropDismiss(videoDialog);
     for (const link of document.querySelectorAll("[data-open-video]")) {
@@ -177,6 +208,7 @@
         if (player || videoDialog.open) return;
         link.focus({ preventScroll: true });
         videoDialog.showModal();
+        containFilmScroll();
         document.body.classList.add("is-video-open");
         document.querySelectorAll("[data-reveal]").forEach((el) => {
           el.getAnimations?.().forEach((animation) => animation.cancel());
@@ -193,11 +225,15 @@
       });
     }
     videoDialog.addEventListener("close", () => {
-      player.pause();
-      player.remove();
-      player.removeAttribute("src");
-      player.load();
-      player = undefined;
+      modalScroll?.abort();
+      modalScroll = undefined;
+      if (player) {
+        player.pause();
+        player.remove();
+        player.removeAttribute("src");
+        player.load();
+        player = undefined;
+      }
       document.body.classList.remove("is-video-open");
       syncPreview();
       videoDialog.dispatchEvent(new Event("film-state-change"));
@@ -216,7 +252,7 @@
   preview.muted = true;
 
   syncPreview = () => {
-    const enabled = !reduced.matches && !previewUnavailable;
+    const enabled = !reduced.matches && !previewUnavailable && !siteMotionPaused;
     const shouldPlay = enabled && previewInView && !document.hidden && !videoDialog.open && !previewPaused && !siteMotionPaused;
     previewToggle.hidden = !enabled;
     previewToggle.textContent = previewPaused ? "Включить превью" : "Пауза превью";
@@ -248,6 +284,8 @@
     syncPreview();
   });
   document.addEventListener("visibilitychange", syncPreview);
+  window.addEventListener("pagehide", () => preview.pause());
+  window.addEventListener("pageshow", syncPreview);
   new IntersectionObserver(([entry]) => {
     previewInView = entry.isIntersecting && entry.intersectionRatio >= 0.18;
     syncPreview();
@@ -268,7 +306,10 @@
         );
       });
     }, { threshold: 0.12 });
-    document.querySelectorAll("[data-reveal]").forEach((el) => reveal.observe(el));
+    // The three cinematic sections use reversible scroll state, not one-shot WAAPI.
+    document.querySelectorAll("[data-reveal]").forEach((el) => {
+      if (!el.closest("#services,#session,#about")) reveal.observe(el);
+    });
     const contact = document.querySelector(".contact");
     const glowObserver = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;

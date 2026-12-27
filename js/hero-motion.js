@@ -1,5 +1,6 @@
 /** Website Hero only. HTML and the optimized poster never depend on WebGL. */
 import { createScrollController, smoothStep } from './scene/core/scroll.js';
+import { createContentMotion } from './content-motion.js';
 
 const hero = document.querySelector('.hero');
 const stage = hero?.querySelector('[data-hero-scene]');
@@ -15,7 +16,7 @@ let anchorReached = false;
 let boot = null, boundApp = null, starting = false, disposed = false, failed = false;
 let paused = false, visible = false, introElapsed = 0, introStarted = false, introDone = false;
 let pointer = null, touch = null, removeFrameTask = null, idle = null;
-let controller = null;
+let controller = null, contentMotion = null;
 const active = () => !paused && !reduced.matches && !explicitStatic && !connection?.saveData && !document.hidden && !filmDialog?.open;
 const ui = target => target instanceof Element && Boolean(target.closest('a,button,input,select,textarea,summary,[role="button"],.hero__copy,dialog'));
 function inside() {
@@ -52,6 +53,7 @@ function updateMotion() {
     if (reduced.matches||connection?.saveData) boot.refresh();
   }
   setMode();
+  contentMotion?.setActive(active()&&!failed);
   if(active())scheduleStart();
 }
 function frameTask(frame) {
@@ -130,7 +132,8 @@ function interact(event,kind) {
 function setup() {
   if(!hero||!stage||!services)return;
   hero.dataset.heroState='poster';
-  controller=createScrollController(hero,services,updateVisualProgress);
+  contentMotion=createContentMotion({services,video:document.getElementById('session'),about:document.getElementById('about')});
+  controller=createScrollController(hero,services,updateVisualProgress,()=>contentMotion.scrolled());
   if('IntersectionObserver' in window){
     const observer=new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting;boundApp?.setVisible(visible&&controller.progress<.995);
@@ -169,8 +172,8 @@ function setup() {
   hero.addEventListener('pointercancel',()=>{touch=null;pointer=null;});
   hero.addEventListener('pointerleave',()=>{touch=null;pointer=null;});
   window.addEventListener('pagehide',event=>{
-    if(event.persisted)return;
-    disposed=true;controller.dispose();removeFrameTask?.();boot?.dispose();
+    if(event.persisted){contentMotion.setActive(false);return;}
+    disposed=true;controller.dispose();contentMotion.dispose();removeFrameTask?.();boot?.dispose();
     if(idle!==null){if('cancelIdleCallback' in window)cancelIdleCallback(idle);else clearTimeout(idle);}
   });
   updateMotion();scheduleStart();

@@ -12,7 +12,7 @@ export function smoothStep(value) {
   return x*x*(3-2*x);
 }
 
-export function createScrollController(hero, services, onChange) {
+export function createScrollController(hero, services, onChange, onRefresh = null) {
   let progress = 0;
   let disposed = false;
   function refresh() {
@@ -22,6 +22,7 @@ export function createScrollController(hero, services, onChange) {
       progress = next;
       onChange(next);
     }
+    onRefresh?.();
     return progress;
   }
   window.addEventListener('scroll', refresh, {passive:true});

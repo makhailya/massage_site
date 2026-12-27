@@ -108,7 +108,7 @@
         </div>
       </div>
       <div class="hero__bottom">
-        <a href="#services" class="hero__down" aria-label="Перейти к услугам и ценам">↓</a>
+        <a href="#services" class="hero__down" aria-label="Перейти к услугам и ценам"><span aria-hidden="true">↓</span></a>
         <a class="hero__services" href="#services">Услуги и цены</a>
         <button class="steam-toggle" type="button" hidden>Остановить анимацию</button>
       </div>
@@ -124,14 +124,17 @@
       <div class="service-layout">
         <ul class="price-list" role="list">
           <li class="price-row" data-reveal>
+            <svg class="price-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><path d="M5 24c1-3 8-7 14-7 5 0 11 2 12 5 1 4-6 7-14 7S4 28 5 24Z"/><path d="M11 17c0-3 5-6 10-6 4 0 7 2 7 4 0 3-5 5-9 5-4 0-8-1-8-3Z"/></svg>
             <div><h3>Спина и шея</h3><span class="duration">40 минут</span></div>
             <strong>1&nbsp;500&nbsp;₽</strong>
           </li>
           <li class="price-row" data-reveal>
+            <svg class="price-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><path d="M4 23c2-3 7-5 14-5s14 2 14 5-7 6-14 6-15-2-14-6Z"/><path d="M8 17c1-2 6-5 12-5 5 0 9 2 9 4 0 3-6 5-12 5-5 0-10-1-9-4Z"/><path d="M13 11c0-2 3-4 7-4s6 1 6 3-3 4-7 4-6-1-6-3Z"/></svg>
             <div><h3>Всё тело</h3><span class="duration">60 минут</span></div>
             <strong>2&nbsp;000&nbsp;₽</strong>
           </li>
           <li class="price-row" data-reveal>
+            <svg class="price-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><path d="M3 25c1-3 9-5 16-5 6 0 13 1 13 4s-7 5-14 5-16-1-15-4Z"/><path d="M7 19c1-2 8-5 13-5 5 0 10 1 10 4s-6 5-12 5-12-2-11-4Z"/><path d="M11 13c0-2 4-5 9-5s7 1 7 3c0 3-4 5-9 5-4 0-7-1-7-3Z"/><path d="M16 7c1-1 3-3 6-3s5 1 5 2-3 3-6 3-5 0-5-2Z"/></svg>
             <div><h3>Всё тело</h3><span class="duration">90 минут</span></div>
             <strong>2&nbsp;500&nbsp;₽</strong>
           </li>
@@ -153,7 +156,7 @@
   </section>
 
   <section class="section about" id="about" aria-labelledby="about-title">
-    <div class="wrap split">
+    <div class="wrap split about-spread">
       <figure class="portrait" data-reveal>
         <picture>
           <source type="image/webp" srcset="assets/images/hero-360.webp 360w, assets/images/hero-576.webp 576w, assets/images/hero-675.webp 675w" sizes="(max-width: 720px) 85vw, 430px">
@@ -179,9 +182,9 @@
           <p>Реальные отзывы клиентов с Авито</p>
         </div>
         <div class="review-controls" hidden>
-          <button type="button" class="review-prev" aria-controls="review-track" aria-label="Предыдущий отзыв">←</button>
+          <button type="button" class="review-prev" aria-controls="review-track" aria-label="Предыдущий отзыв"><span aria-hidden="true">←</span></button>
           <span class="review-position" role="status" aria-atomic="true"></span>
-          <button type="button" class="review-next" aria-controls="review-track" aria-label="Следующий отзыв">→</button>
+          <button type="button" class="review-next" aria-controls="review-track" aria-label="Следующий отзыв"><span aria-hidden="true">→</span></button>
         </div>
       </div>
       <div class="review-track" id="review-track" role="group" aria-roledescription="карусель" aria-label="Отзывы с Авито" tabindex="0">
@@ -289,6 +292,7 @@
         <a class="button button--amber film-button" data-open-video href="assets/video/massage-intro.mp4"><span aria-hidden="true">▶</span> Смотреть видео</a>
       </div>
       <div class="film-reel" data-reveal>
+        <span class="reel-keyline" aria-hidden="true"></span>
         <a class="film-frame" data-open-video href="assets/video/massage-intro.mp4">
           <img src="assets/images/massage-poster.webp" width="540" height="960" loading="lazy" decoding="async" alt="">
           <video class="film-preview" data-src="assets/video/massage-preview.mp4" width="360" height="640" preload="none" muted playsinline loop disablepictureinpicture disableremoteplayback aria-hidden="true"></video>

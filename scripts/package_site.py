@@ -41,7 +41,7 @@ REPAIR = ("css/repair.css", "assets/images/social-repair.jpg")
 
 # SPA-011: production runtime, loaded lazily by the HTML-first Hero. Dev tools excluded.
 SCENE_RUNTIME = (
-    "js/hero-motion.js", "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
+    "js/hero-motion.js", "js/content-motion.js", "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
     "js/scene/core/scroll.js",
     "js/scene/core/lifecycle.js", "js/scene/core/loop.js",
     "js/scene/core/quality.js", "js/scene/core/host.js",
