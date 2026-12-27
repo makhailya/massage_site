@@ -43,6 +43,8 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
   let elapsed = 0;
   let motionEnabled = true, showCandle = false;
   let orbitActive = false;
+  let websiteMode = false, portraitWebsite = false;
+  const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
   const orbitTarget = new THREE.Vector3(0, 0.55, 0);
 
   const frame = {
@@ -60,12 +62,12 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
   let transition = null;
 
   function isMobileFraming() {
-    return currentMode === 'MOBILE' || aspect < 0.8;
+    return currentMode === 'MOBILE' || aspect < 0.8 || (websiteMode && portraitWebsite);
   }
 
   function computePose(modeName = currentMode, p = progress) {
     const fov = MODE_FOV[modeName] ?? CAMERA.fov;
-    const mobile = modeName === 'MOBILE' || (modeName === 'CINEMATIC' && aspect < 0.8);
+    const mobile = modeName === 'MOBILE' || (modeName === 'CINEMATIC' && (aspect < 0.8 || (websiteMode && portraitWebsite)));
     const center = frame.center;
     const target = new THREE.Vector3().copy(center);
     let dir;
@@ -129,6 +131,27 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     const margin = mobile ? 1.0 : 1.06;
     let baseDistance = fitDistance(radius * margin, fov, aspect);
     if (!mobile && currentComposition === 'zen-stack') baseDistance *= (showCandle ? .673 : .643) * reframe;
+    if (websiteMode) {
+      // The shot is a pure function of scroll. Its three eased moves overlap;
+      // neither scroll direction nor the simulation clock is a camera input.
+      const lead = smoothstep(p / .26);
+      const approach = smoothstep((p - .16) / .52);
+      const finish = smoothstep((p - .56) / .44);
+      const dolly = 1.08 - .025 * lead - (mobile ? .08 : .19) * approach - .025 * finish;
+      if (mobile) {
+        // Reserve the upper portrait frame for actual HTML, not 3D text.
+        // Screen-relative lift keeps the subject low even on tall iPhones.
+        const viewHeight = 2 * baseDistance * 1.08 * Math.tan(fov * Math.PI / 360);
+        target.y += .165 * viewHeight - .22 * approach;
+        target.x += .07 * approach;
+      } else {
+        target.x += .58 * approach + .14 * finish;
+        target.y -= .09 * approach;
+      }
+      const position = target.clone().addScaledVector(dir, baseDistance * dolly);
+      target.y -= .05;
+      return { position, target, fov };
+    }
     const dolly = 1 + (0.5 - THREE.MathUtils.clamp(p, 0, 1)) * 0.16;
     const position = target.clone().addScaledVector(dir, baseDistance * dolly);
     target.y += (THREE.MathUtils.clamp(p, 0, 1) - 0.5) * 0.1;
@@ -203,7 +226,9 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
 
   function setAspect(width, height) {
     const next = Math.max(1, width) / Math.max(1, height);
-    if (Math.abs(next - aspect) < 1e-6) return false;
+    const portrait = width <= 768 && height >= width;
+    if (Math.abs(next - aspect) < 1e-6 && portrait === portraitWebsite) return false;
+    portraitWebsite = portrait;
     aspect = next;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -270,6 +295,26 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     return progress;
   }
 
+  function setPointer(x = 0, y = 0) {
+    pointer.toX = websiteMode && Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
+    pointer.toY = websiteMode && Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
+  }
+
+  function applyPointer(dt) {
+    // Smooth only the independent pointer offset, never the scroll-based pose.
+    const blend = -Math.expm1(-dt * 5.2);
+    pointer.x += (pointer.toX - pointer.x) * blend;
+    pointer.y += (pointer.toY - pointer.y) * blend;
+    if (Math.abs(pointer.x) + Math.abs(pointer.y) < .00001) return;
+    const pos = current.position, aim = current.target;
+    const dx = pos.x - aim.x, dy = pos.y - aim.y, dz = pos.z - aim.z;
+    const planar = Math.hypot(dx, dz), distance = Math.hypot(planar, dy);
+    const yaw = Math.atan2(dx, dz) + pointer.x * .042;
+    const pitch = Math.atan2(dy, planar) + pointer.y * .021;
+    const reach = distance * Math.cos(pitch);
+    pos.set(aim.x + Math.sin(yaw) * reach, aim.y + Math.sin(pitch) * distance, aim.z + Math.cos(yaw) * reach);
+  }
+
   function update(delta = 0) {
     if (disposed) return;
     const dt = Number.isFinite(delta) && delta > 0 ? delta : 0;
@@ -298,6 +343,7 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
         current.position.y += offset.y;
         current.position.z += offset.z;
       }
+      if (websiteMode) applyPointer(dt);
       applyPose(current.position, current.target, current.fov);
     } else {
       elapsed += dt;
@@ -358,6 +404,12 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     setComposition,
     setMode,
     setProgress,
+    setPointer,
+    setWebsiteMode(enabled) {
+      websiteMode = Boolean(enabled);
+      pointer.x = pointer.y = pointer.toX = pointer.toY = 0;
+      beginTransition(true);
+    },
     setRitualFraming(enabled) { showCandle=Boolean(enabled); },
     setMotionEnabled(value) {
       motionEnabled = Boolean(value);

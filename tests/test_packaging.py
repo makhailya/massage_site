@@ -23,30 +23,30 @@ def lab(tmp_path):
     return package_scene_lab.package_lab(tmp_path / "lab-preview")
 
 
-def test_production_package_passes_checks_and_excludes_scene_and_dev(production, capsys):
+def test_production_package_passes_checks_and_excludes_dev(production, capsys):
     check_site.check(production)
     out = capsys.readouterr().out
-    assert "OK:" in out and "0 JS imports" in out
+    assert "OK:" in out and "JS imports" in out
     files = sorted(p.relative_to(production).as_posix() for p in production.rglob("*") if p.is_file())
-    assert len(files) == 40
-    assert not any(f.startswith(("dev/", "js/scene/", "js/vendor/")) for f in files)
+    assert not any(f.startswith("dev/") for f in files)
     assert not any(f.endswith(("demo-scene.js", "debug-hud.js", "OrbitControls.js")) for f in files)
     index = (production / "index.html").read_text(encoding="utf-8")
     assert "three" not in index.lower().replace("three.js", "") or "three.module" not in index
-    assert "js/scene" not in index and "boot.js" not in index and "three.module.js" not in index
+    assert 'src="js/hero-motion.js"' in index
+    assert "boot.js" not in index and "three.module.js" not in index
 
 
 def test_production_package_is_deterministic_allowlist(production):
     files = {p.relative_to(production).as_posix() for p in production.rglob("*") if p.is_file()}
-    expected = (set(package_site.COMMON) | set(package_site.MASSAGE)
+    expected = (set(package_site.COMMON) | set(package_site.MASSAGE) | set(package_site.SCENE_RUNTIME)
                 | {"repair/index.html", "css/repair.css", "assets/images/social-repair.jpg"})
     assert files == expected
 
 
-def test_scene_runtime_manifest_files_exist_but_are_not_in_production(production):
+def test_scene_runtime_manifest_files_exist_in_production(production):
     for name in package_site.SCENE_RUNTIME:
         assert (ROOT / name).is_file(), name
-        assert not (production / name).exists(), name
+        assert (production / name).is_file(), name
 
 
 def test_lab_package_contains_explicit_manifest_only(lab):

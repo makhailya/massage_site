@@ -83,6 +83,9 @@ export class SceneHost {
       throw error;
     }
     this.renderer = renderer;
+    renderer.debug.onShaderError = () => {
+      this._shaderError = new Error('WebGL shader compilation failed');
+    };
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -163,7 +166,9 @@ export class SceneHost {
 
   render(scene, camera) {
     if (this._disposed || this._contextLost) return false;
+    if (this._shaderError) throw this._shaderError;
     this.renderer.render(scene, camera);
+    if (this._shaderError) throw this._shaderError;
     return true;
   }
 

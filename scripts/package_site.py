@@ -21,6 +21,8 @@ MASSAGE = (
     "assets/fonts/cormorant-garamond-latin.woff2",
     "assets/images/warm-hero.jpg", "assets/images/warm-hero.webp",
     "assets/images/warm-hero-mobile.webp",
+    "assets/images/zen-hero-desktop.webp", "assets/images/zen-hero-mobile.webp", "assets/images/zen-hero-desktop.jpg",
+    "assets/images/zen-hero-tablet.webp", "assets/images/zen-hero-compact.webp", "assets/images/zen-hero-wide.webp",
     "assets/images/massage-poster.webp",
     "assets/video/massage-intro.mp4",
     "assets/video/massage-preview.mp4",
@@ -37,11 +39,10 @@ MASSAGE = (
 )
 REPAIR = ("css/repair.css", "assets/images/social-repair.jpg")
 
-# Runtime 3D modules are intentionally NOT part of the SPA-002 production package:
-# index.html does not load them yet (SPA-011). They are listed here as the future
-# explicit allowlist and are copied only when requested via extra_files.
+# SPA-011: production runtime, loaded lazily by the HTML-first Hero. Dev tools excluded.
 SCENE_RUNTIME = (
-    "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
+    "js/hero-motion.js", "js/scene/config.js", "js/scene/boot.js", "js/scene/app.js",
+    "js/scene/core/scroll.js",
     "js/scene/core/lifecycle.js", "js/scene/core/loop.js",
     "js/scene/core/quality.js", "js/scene/core/host.js",
     "js/scene/world/materials.js", "js/scene/world/lighting.js",
@@ -50,7 +51,7 @@ SCENE_RUNTIME = (
     "js/scene/world/candle.js", "js/scene/world/water.js", "js/scene/world/reflections.js", "js/scene/world/steam.js",
     "js/scene/shaders/flame.js", "js/scene/shaders/water.js", "js/scene/shaders/steam.js",
     "js/vendor/three/three.module.js", "js/vendor/three/three.core.js",
-    "js/vendor/three/LICENSE", "js/vendor/three/README.md",
+    "js/vendor/three/LICENSE",
 )
 
 
@@ -86,6 +87,8 @@ def package_site(output, public_url=None, repair_url=None, extra_files=(), root=
                   else REPAIR + ("assets/images/repair-devices.svg",))
     if massage and not repair_url:
         files += ["repair/index.html", "css/repair.css"]
+    if massage:
+        files += list(SCENE_RUNTIME)
     files += list(extra_files)
     if len(files) != len(set(files)):
         raise ValueError("Duplicate file in package manifest")

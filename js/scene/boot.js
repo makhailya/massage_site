@@ -157,6 +157,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
   }
 
   function setStatic(why) {
+    generation += 1; // invalidate any pending asynchronous website initialization
     teardownApp();
     loading = false;
     status = 'static';
@@ -221,7 +222,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     error = null;
     notify();
     loadModule()
-      .then((mod) => {
+      .then(async (mod) => {
         if (disposed || token !== generation) return;
         const recheck = gate();
         if (!recheck.ok) {
@@ -229,11 +230,11 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
           return;
         }
         if (typeof mod.createSceneApp !== 'function') throw new Error('Scene app module is invalid');
-        const instance = mod.createSceneApp({
+        const instance = await mod.createSceneApp({
           container,
           manualTier: manual,
-          onStateChange: onAppState,
-          tuning: tuning || undefined,
+          onStateChange: (snapshot) => { if (app && token === generation) onAppState(snapshot); },
+          tuning: tuning?.website ? {...tuning, cancelled: () => disposed || token !== generation || !gate().ok} : tuning || undefined,
           composition,
           cameraMode,
           lighting,
@@ -263,7 +264,9 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
       })
       .catch((importError) => {
         if (disposed || token !== generation) return;
-        fail(importError, 'init-failed');
+        const check = gate();
+        if (!check.ok) setStatic(check.reason);
+        else fail(importError, 'init-failed');
       });
   }
 

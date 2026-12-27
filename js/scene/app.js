@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { CAMERA, CANDLE_DEFAULTS, WATER_DEFAULTS, STEAM_DEFAULTS, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
 import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
 import { FrameLoop } from './core/loop.js';
-import { QualityManager } from './core/quality.js';
+import { QualityManager, selectInitialTier } from './core/quality.js';
 import { SceneHost } from './core/host.js';
 import { createHeroScene, sanitizeLighting, sanitizeMaterial } from './world/hero-scene.js';
 
@@ -41,10 +41,17 @@ export function createSceneApp({
   const env = readEnvironment(container);
   if (env.reducedMotion || env.saveData) throw new Error('Scene gate closed');
 
+  // A real small/coarse-touch screen has a tighter thermal/overdraw budget.
+  // Scene Lab retains its previous profiles; desktop is not reduced.
+  const mobileBudget = Boolean(tuning?.website && (env.viewport.width <= 768 ||
+    (window.matchMedia?.('(pointer: coarse)').matches && env.viewport.width <= 1024)));
+  const initial = selectInitialTier(env);
+  const initialTier = mobileBudget && ['ULTRA','HIGH'].includes(initial) ? 'MEDIUM' : initial;
   const quality = new QualityManager({
     env,
+    tier: initialTier,
     manualTier: isRenderTier(manualTier) ? manualTier : null,
-    tuning: tuning || undefined,
+    tuning: mobileBudget ? {...tuning,slowFrameMs:50} : tuning || undefined,
   });
 
   let disposed = false;
@@ -54,6 +61,7 @@ export function createSceneApp({
   let contextLost = false;
   let wireframe = false;
   let renderingFrame = false;
+  let mobileDelta = 0, mobileRawDelta = 0;
   let contextRestoreFailed = false;
   const frameTasks = new Set();
 
@@ -141,7 +149,7 @@ export function createSceneApp({
   function syncLoop() {
     if (!loop) return;
     if (canRun()) loop.start();
-    else loop.stop();
+    else { loop.stop(); mobileDelta = mobileRawDelta = 0; }
   }
 
   function updateCameraAspect(size = null) {
@@ -156,6 +164,14 @@ export function createSceneApp({
 
   function onFrame(frame) {
     if (disposed || contextLost || contextRestoreFailed) return;
+    if (mobileBudget && frame.rawDelta > 0) {
+      mobileDelta += frame.delta;
+      mobileRawDelta += frame.rawDelta;
+      // Render at an energy-conscious 30fps on mobile; never run another rAF.
+      if (mobileRawDelta < 1/30 - .002) return;
+      frame = {...frame,delta:Math.min(.05,mobileDelta),rawDelta:mobileRawDelta};
+      mobileDelta = mobileRawDelta = 0;
+    }
     renderingFrame = true;
     try {
       for (const task of [...frameTasks]) {
@@ -172,6 +188,13 @@ export function createSceneApp({
         const event = quality.recordFrame(frame.rawDelta * 1000);
         if (event) applyTierChange(event);
       }
+    } catch (error) {
+      const wasReady = state.status === 'ready';
+      state.status = 'error';
+      state.reason = 'render-failed';
+      state.error = error;
+      loop.stop();
+      if (wasReady) queueMicrotask(dispose);
     } finally {
       renderingFrame = false;
     }
@@ -210,6 +233,7 @@ export function createSceneApp({
   function onContextRestored() {
     if (disposed) return;
     contextLost = false;
+    if (!host?.revealed) return;
     try {
       const profile = quality.profile;
       host.applyQuality(profile);
@@ -218,6 +242,7 @@ export function createSceneApp({
       updateCameraAspect();
       hero.onContextRestored?.();
       loop.renderOnce();
+      if (state.status === 'error') throw state.error;
       state.status = 'ready';
       notify();
       syncLoop();
@@ -235,6 +260,11 @@ export function createSceneApp({
   let loop;
   let hero;
 
+  const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
+  function ensureInitializing() {
+    if (disposed || contextLost || tuning?.cancelled?.()) throw new Error('Scene initialization cancelled');
+  }
+
   function init() {
     if (bootstrapped) return;
     bootstrapped = true;
@@ -250,7 +280,11 @@ export function createSceneApp({
     });
 
     if (env.reducedMotion) throw new Error('Reduced motion enabled');
+    return tuning?.website ? yieldTask().then(initializeWorld) : initializeWorld();
+  }
 
+  function initializeWorld() {
+    ensureInitializing();
     hero = createHeroScene({
       renderer: host.renderer,
       scene,
@@ -338,8 +372,26 @@ export function createSceneApp({
       }
     });
 
-    // First synchronous frame before showing the canvas.
+    // Give the document a turn between scene construction and shader compilation.
+    if (tuning?.website) {
+      return yieldTask().then(() => {
+        ensureInitializing();
+        let timer;
+        const deadline = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('WebGL shader compilation timed out')), 10000);
+        });
+        return Promise.race([host.renderer.compileAsync(scene, camera), deadline])
+          .finally(() => clearTimeout(timer));
+      }).then(yieldTask).then(finishInit);
+    }
+    return finishInit();
+  }
+
+  function finishInit() {
+    ensureInitializing();
+    // First successfully rendered frame before showing the canvas.
     loop.renderOnce();
+    if (state.status === 'error') throw state.error;
     if (!host.revealed) host.reveal();
 
     state.status = 'ready';
@@ -367,9 +419,7 @@ export function createSceneApp({
     notify();
   }
 
-  try {
-    init();
-  } catch (error) {
+  function failInit(error) {
     safeDispose(() => hero?.dispose());
     safeDispose(() => host?.dispose());
     safeDispose(() => loop?.dispose());
@@ -400,7 +450,7 @@ export function createSceneApp({
     };
   }
 
-  return {
+  const api = {
     quality,
     camera,
     scene,
@@ -586,4 +636,10 @@ export function createSceneApp({
     },
     dispose,
   };
+  try {
+    const initializing = init();
+    return initializing?.then ? initializing.then(() => api).catch(failInit) : api;
+  } catch (error) {
+    return failInit(error);
+  }
 }
