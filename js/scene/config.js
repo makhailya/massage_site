@@ -45,7 +45,7 @@ export const CAMERA = deepFreeze({
   sideOffset: [1, 0.2, 0.04],
 });
 
-export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOBILE', 'CANDLE', 'WATER'];
+export const CAMERA_MODES = ['CINEMATIC', 'ORBIT', 'DETAIL', 'TOP', 'SIDE', 'MOBILE', 'CANDLE', 'WATER', 'STEAM'];
 
 export const COMPOSITIONS = ['zen-stack', 'natural-spa', 'editorial-hero'];
 
@@ -85,6 +85,18 @@ export const CANDLE_DEFAULTS = deepFreeze({
 export const WATER_DEFAULTS = deepFreeze({
   enabled: true, waveAmplitude: 1, waveSpeed: 1, reflectionStrength: 1,
   reflectionQuality: 'AUTO', rippleStrength: 1, rippleFrequency: 1,
+});
+
+export const STEAM_DEFAULTS = deepFreeze({
+  enabled: true, stoneDensity: 1, waterDensity: 1, hazeDensity: 1,
+  riseSpeed: 1, turbulence: 1, swirlIntensity: 1, dissipation: 1,
+  warmth: 1, interactionStrength: 1, steamQuality: 'AUTO', progress: 1,
+});
+export const STEAM_PRESETS = deepFreeze({
+  SOFT: { ...STEAM_DEFAULTS, stoneDensity: .46, waterDensity: .35, hazeDensity: .45, riseSpeed: .8, turbulence: .7, swirlIntensity: .7 },
+  NATURAL: { ...STEAM_DEFAULTS },
+  THERMAL: { ...STEAM_DEFAULTS, stoneDensity: 1.28, waterDensity: 1.65, hazeDensity: 1.1, riseSpeed: .9 },
+  CINEMATIC: { ...STEAM_DEFAULTS, stoneDensity: 1.65, waterDensity: 1.2, hazeDensity: 1.35, swirlIntensity: 1.3, warmth: 1.2 },
 });
 
 export const SCENE_LIMITS = deepFreeze({

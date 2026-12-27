@@ -33,7 +33,7 @@ export function probeWebGL2() {
   }
 }
 
-export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null, composition = 'zen-stack', cameraMode = 'CINEMATIC', lighting = null, material = null, candle = null, water = null } = {}) {
+export function bootScene({ container, paused = false, manualTier = null, onError = null, onStateChange = null, appModule = null, tuning = null, composition = 'zen-stack', cameraMode = 'CINEMATIC', lighting = null, material = null, candle = null, water = null, steam = null } = {}) {
   const registry = new DisposableRegistry();
   const listeners = new Set();
   let disposed = false;
@@ -86,6 +86,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
       material: appSnap ? appSnap.material : material,
       candle: appSnap ? appSnap.candle : candle,
       water: appSnap ? appSnap.water : water,
+      steam: appSnap ? appSnap.steam : steam,
       toneMapping: appSnap ? appSnap.toneMapping : null,
       loop: appSnap ? appSnap.loop : null,
       contextLost: appSnap ? appSnap.contextLost : false,
@@ -142,7 +143,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
       // Preserve current user settings across STATIC/reduced-motion recreation.
       const saved = current.getPreset?.();
       if (saved) {
-        ({ composition, cameraMode, lighting, material, candle, water } = saved);
+        ({ composition, cameraMode, lighting, material, candle, water, steam } = saved);
       }
       tearingDown = true;
       try {
@@ -239,6 +240,7 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
           material,
           candle,
           water,
+          steam,
         });
         // Guard against dispose / gate change / newer generation while creating.
         if (disposed || token !== generation) {
@@ -399,6 +401,9 @@ export function bootScene({ container, paused = false, manualTier = null, onErro
     applyMaterial: (settings) => forward('applyMaterial', settings),
     applyCandle: (settings) => forward('applyCandle', settings),
     applyWater: (settings) => forward('applyWater', settings),
+    applySteam: (settings) => forward('applySteam', settings),
+    setSteamProgress: (value) => forward('setSteamProgress', value),
+    testSteamInteraction: () => forward('testSteamInteraction'),
     testRipple: () => forward('testRipple'),
     applyPreset: (preset) => forward('applyPreset', preset),
     resetAll: () => forward('resetAll'),

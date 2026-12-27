@@ -91,17 +91,19 @@ js/
       quality.js                # QualityManager: профили, pixel budget, адаптация по frame time
       lifecycle.js              # DisposableRegistry, addListener/addObserver, disposeObject3D
     world/
-      hero-scene.js             # hero-мир: фон, slate, камни, свеча, вода, свет, камера и dispose
-      camera.js                 # CameraRig: 8 режимов, включая CANDLE/WATER, ambient-цикл, setProgress
+      hero-scene.js             # hero-мир: фон, slate, камни, свеча, вода, пар, свет, камера и dispose
+      camera.js                 # CameraRig: 9 режимов, включая CANDLE/WATER/STEAM, ambient-цикл, setProgress
       lighting.js               # key/fill/rim/hemi + процедурная PMREM-студия, тени по tier
       stones.js                 # 4 детерминированных уплощённых камня, композиции, посадка, водяные линзы
       materials.js              # процедурный PBR: basalt (влажность/минералы/рельеф) + slate
       candle.js                 # воск, фитиль, FlameState, point light, свечение
       water.js                  # поверхность, tier, переиспользуемый буфер кругов, raycast
       reflections.js            # low-res proxy planar pass на том же renderer
+      steam.js                  # три пространственных слоя, noise tile, bounded pointer events
     shaders/
       flame.js                  # деформируемая объёмная оболочка + ядро и полупрозрачные границы
       water.js                  # волны, Fresnel, гибридное отражение, рябь
+      steam.js                  # деформируемые оболочки + аналитическая длина пути через лобы
   vendor/
     three/
       three.module.js           # Three.js 0.188.0 (MIT), официальная сборка npm
@@ -111,7 +113,7 @@ js/
       README.md                 # версия, источник, sha256, правила обновления
 dev/
   scene-lab/
-    index.html                  # LIGHTING/MATERIAL/CAMERA/CANDLE/WATER, пресеты JSON
+    index.html                  # LIGHTING/MATERIAL/CAMERA/CANDLE/WATER/STEAM, пресеты JSON
     lab.css
     lab.js
     debug-hud.js
@@ -129,6 +131,8 @@ tests/
     spa-004a-qa.mjs            # Zen Ritual: виды, локальное сравнение, tier/DPR и видео
     living-ritual.test.mjs     # свеча/вода, touch, пресеты, target lifecycle, context restore
     spa-006-qa.py              # необязательная локальная визуальная/GPU проверка (Python Playwright)
+    thermal-steam.test.mjs    # пар: пресеты, качество, pointer, progress, lifecycle
+    spa-007-qa.py              # GPU/rAF матрица и шесть H.264 видео атмосферы
 ```
 
 Целевые модули последующих задач (создаются только вместе с реальным поведением):
@@ -136,8 +140,7 @@ tests/
 ```text
 js/scene/core/scroll.js         # SPA-010: нативный ScrollController
 js/scene/core/input.js          # SPA-009: указатель/touch
-js/scene/world/{steam,botanicals,particles,postfx}.js
-js/scene/shaders/steam.glsl.js
+js/scene/world/{botanicals,particles,postfx}.js
 js/scene/{certificate,finale}.js
 assets/{models,textures,env}/   # только локальные лицензированные ресурсы (см. D-023)
 ```
@@ -224,7 +227,15 @@ assets/{models,textures,env}/   # только локальные лицензи
 - ULTRA/HIGH по умолчанию: небольшой planar target с упрощённой отражённой сценой + аналитический блик пламени. MEDIUM/LOW: аналитические силуэты и блики, без дополнительного pass по умолчанию. Вручную можно переключить стратегию. Slate-геометрия proxy заимствуется, остальные proxy-ресурсы принадлежат reflection manager; один target одновременно, переключение освобождает старый. При context restore target обновляется. Это не физически точное отражение всех деталей и не рефракция.
 - Круги живут 4,5 с; фиксированный пул, ограниченный tier. Pointer ray проверяет видимую часть плоскости (та же маска затухания, что в GLSL) и заслоняющую геометрию, сильный click/tap и слабый медленный hover. Контроллер app обрабатывает подтверждённый touch tap, отменяет drag/pinch, не вызывает preventDefault; `pan-y pinch-zoom` кроме намеренного ORBIT. UI и объекты не создают случайные волны.
 - Scene Lab: 4 комбинации эффектов; независимые ползунки; CANDLE/WATER camera; параметры URL `candle=0&water=0`, `flameIntensity=0`, `lightIntensity=0`, `reflectionQuality=ANALYTIC|PLANAR|AUTO`; остальные параметры носят имена полей (числовые 0..2). JSON-пресет версии 1 расширен optional `candle`/`water`, старые пресеты остаются читаемыми. STATIC не создаёт постоянный WebGL-контекст; текущие настройки сохраняются при повторной инициализации.
-- Production по-прежнему не подключает 3D или dev Scene Lab. SPA-007/008/010/011 не начаты.
+- Production по-прежнему не подключает 3D или dev Scene Lab. SPA-008/010/011 не начаты.
+
+### 3.10. Термальная атмосфера (SPA-007)
+
+- createSteam владеет одной группой и тремя Mesh/ShaderMaterial, общей детерминированной 32³ R8 3D noise-текстурой и фиксированным пулом из 4 событий. Горячие струи — несколько деформируемых пространственных оболочек над точками реальной поверхности (raycast), а не billboards. Для разреженных водяных и фоновых лобов используется аналитическая длина луча через ограниченный эллипсоид + выборка шума. Depth test against opaque geometry, depthWrite=false, мягкие края. Это приближённая объёмная визуализация, не физический симулятор жидкости.
+- Единый FrameLoop передаёт delta; время/фаза не зависят от camera progress и не идут назад. createSteam.apply, setProgress(0..1), applyQuality, refreshObjects, getStats, pointer, testInteraction, dispose. При progress=0 нет видимой геометрии/событий, время при enabled продолжает идти вперёд. FlameState управляет тёплым градиентом пара. При отключении воды её дымка скрывается.
+- Hit-test локальных струй с проверкой заслоняющих камней, сланца и свечи; затухание события 3,6 с, ограниченная скорость hover. Steam pointer проверяется раньше water pointer; drag/pinch не создаёт touch hover; ORBIT оставляет жесты камере. У водной поверхности интерактив по-прежнему ripple; ранняя часть SPA-009 не означает полноценную реализацию этапа.
+- ULTRA/HIGH/MEDIUM/LOW с сокращением сетки, оболочек и количества источников, отдельный steamQuality ограничивается общим tier. STATIC и reduced motion не создают непрерывный WebGL. Отключение эффекта сохраняет сцену SPA-006; независимая собственность, dispose texture/geometries/materials, no render targets, no extra rAF/renderer.
+- Scene Lab: STEAM controls, SOFT/NATURAL/THERMAL/CINEMATIC, быстрые слои (выключено, камни, вода, фон, всё), STEAM detail camera и Test steam; URL steamPreset, steam, stoneDensity/waterDensity/hazeDensity и остальные поля, JSON optional steam, сохранение при STATIC recreation. Production остаётся прежней статикой.
 
 ## 4. Открытые вопросы после SPA-001
 

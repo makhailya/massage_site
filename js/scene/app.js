@@ -1,6 +1,6 @@
 /** SceneApp: orchestrates quality, host, hero world, loop, visibility and lifecycle. */
 import * as THREE from '../vendor/three/three.module.js';
-import { CAMERA, CANDLE_DEFAULTS, WATER_DEFAULTS, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
+import { CAMERA, CANDLE_DEFAULTS, WATER_DEFAULTS, STEAM_DEFAULTS, PROFILES, isCameraMode, isComposition, isRenderTier } from './config.js';
 import { DisposableRegistry, safeDispose } from './core/lifecycle.js';
 import { FrameLoop } from './core/loop.js';
 import { QualityManager } from './core/quality.js';
@@ -33,6 +33,7 @@ export function createSceneApp({
   material = null,
   candle = null,
   water = null,
+  steam = null,
 } = {}) {
   if (!container) throw new Error('SceneApp requires a container');
 
@@ -102,6 +103,7 @@ export function createSceneApp({
       material: world ? world.material : null,
       candle: hero ? hero.getCandle() : null,
       water: hero ? hero.getWater() : null,
+      steam: hero ? hero.getSteam() : null,
       toneMapping: world ? world.toneMapping : null,
       pixelBudget: isRenderTier(quality.tier) ? PROFILES[quality.tier].maxPixels : 0,
     };
@@ -260,6 +262,7 @@ export function createSceneApp({
       material: material || {},
       candle: candle || {},
       water: water || {},
+      steam: steam || {},
     });
     // Apply the starting profile (DPR/pixel budget/shadows/shadow-map size) before the first frame.
     const initialProfile = quality.profile;
@@ -275,7 +278,7 @@ export function createSceneApp({
     const canvas = host.canvas;
     const ripple = (event, kind) => {
       if (!canRun() || hero.cameraRig.mode === 'ORBIT') return;
-      if (hero.waterPointer(event.clientX, event.clientY, kind)) requestRender();
+      if (hero.steamPointer(event.clientX, event.clientY, kind) || hero.waterPointer(event.clientX, event.clientY, kind)) requestRender();
     };
     canvas.style.touchAction = cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
     lifecycle.addListener(canvas, 'pointerdown', (event) => {
@@ -392,6 +395,7 @@ export function createSceneApp({
       material: world ? world.material : sanitizeMaterial({}),
       candle: hero ? hero.getCandle() : { ...CANDLE_DEFAULTS },
       water: hero ? hero.getWater() : { ...WATER_DEFAULTS },
+      steam: hero ? hero.getSteam() : { ...STEAM_DEFAULTS },
       wireframe,
     };
   }
@@ -510,6 +514,26 @@ export function createSceneApp({
       requestRender();
       return result;
     },
+    applySteam(next = {}) {
+      if (disposed) return null;
+      const result = hero.applySteam(next);
+      notify();
+      requestRender();
+      return result;
+    },
+    setSteamProgress(value) {
+      if (disposed) return null;
+      const result = hero.setSteamProgress(value);
+      notify();
+      requestRender();
+      return result;
+    },
+    testSteamInteraction() {
+      if (!canRun()) return false;
+      const result = hero.testSteamInteraction();
+      if (result) requestRender();
+      return result;
+    },
     testRipple() {
       if (!canRun()) return false;
       const result = hero.testRipple();
@@ -526,6 +550,7 @@ export function createSceneApp({
       if (preset.material) hero.applyMaterial(preset.material);
       if (preset.candle && typeof preset.candle === 'object') hero.applyCandle(preset.candle);
       if (preset.water && typeof preset.water === 'object') hero.applyWater(preset.water);
+      if (preset.steam && typeof preset.steam === 'object') hero.applySteam(preset.steam);
       if (isCameraMode(preset.cameraMode)) {
         hero.setCameraMode(preset.cameraMode, { immediate: true });
         host.canvas.style.touchAction = preset.cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';

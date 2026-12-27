@@ -79,6 +79,7 @@
               <option value="MOBILE">Mobile</option>
               <option value="CANDLE">Candle detail</option>
               <option value="WATER">Water detail</option>
+              <option value="STEAM">Steam detail</option>
             </select>
           </label>
         </div>
@@ -249,6 +250,95 @@
             </select>
           </label>
           <button type="button" class="control" id="btn-test-ripple">Test ripple</button>
+        </section>
+
+        <section class="group" aria-labelledby="legend-steam">
+          <h2 class="group__title" id="legend-steam">Steam</h2>
+          <label class="field" for="steam-preset">
+            <span class="field__label">Атмосфера</span>
+            <select id="steam-preset" class="select">
+              <option value="CUSTOM">Свои настройки</option>
+              <option value="SOFT">Soft</option>
+              <option value="NATURAL">Natural</option>
+              <option value="THERMAL">Thermal</option>
+              <option value="CINEMATIC">Cinematic</option>
+            </select>
+          </label>
+          <label class="field" for="steam-mode">
+            <span class="field__label">Слои</span>
+            <select id="steam-mode" class="select">
+              <option value="all">Все слои</option>
+              <option value="off">Без атмосферы</option>
+              <option value="stone">Пар от камней</option>
+              <option value="water">Дымка над водой</option>
+              <option value="haze">Фоновая дымка</option>
+              <option value="custom">Свои настройки</option>
+            </select>
+          </label>
+          <label class="check" for="steam-enabled">
+            <input id="steam-enabled" type="checkbox" checked data-steam="enabled">
+            <span>Включить пар</span>
+          </label>
+          <div class="range">
+            <label for="steam-stoneDensity">Пар от камней</label>
+            <input id="steam-stoneDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="stoneDensity">
+            <output for="steam-stoneDensity" data-out="steam-stoneDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-waterDensity">Дымка над водой</label>
+            <input id="steam-waterDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="waterDensity">
+            <output for="steam-waterDensity" data-out="steam-waterDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-hazeDensity">Фоновая дымка</label>
+            <input id="steam-hazeDensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="hazeDensity">
+            <output for="steam-hazeDensity" data-out="steam-hazeDensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-riseSpeed">Скорость подъёма</label>
+            <input id="steam-riseSpeed" type="range" min="0" max="2" step="0.05" value="1" data-steam="riseSpeed">
+            <output for="steam-riseSpeed" data-out="steam-riseSpeed">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-turbulence">Турбулентность</label>
+            <input id="steam-turbulence" type="range" min="0" max="2" step="0.05" value="1" data-steam="turbulence">
+            <output for="steam-turbulence" data-out="steam-turbulence">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-swirlIntensity">Завихрения</label>
+            <input id="steam-swirlIntensity" type="range" min="0" max="2" step="0.05" value="1" data-steam="swirlIntensity">
+            <output for="steam-swirlIntensity" data-out="steam-swirlIntensity">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-dissipation">Растворение</label>
+            <input id="steam-dissipation" type="range" min="0" max="2" step="0.05" value="1" data-steam="dissipation">
+            <output for="steam-dissipation" data-out="steam-dissipation">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-warmth">Теплота света</label>
+            <input id="steam-warmth" type="range" min="0" max="2" step="0.05" value="1" data-steam="warmth">
+            <output for="steam-warmth" data-out="steam-warmth">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-interactionStrength">Влияние касаний</label>
+            <input id="steam-interactionStrength" type="range" min="0" max="2" step="0.05" value="1" data-steam="interactionStrength">
+            <output for="steam-interactionStrength" data-out="steam-interactionStrength">1.00</output>
+          </div>
+          <div class="range">
+            <label for="steam-progress">Интенсивность (progress)</label>
+            <input id="steam-progress" type="range" min="0" max="1" step="0.05" value="1" data-steam="progress">
+            <output for="steam-progress" data-out="steam-progress">1.00</output>
+          </div>
+          <label class="field" for="steam-steamQuality">
+            <span class="field__label">Качество пара</span>
+            <select id="steam-steamQuality" class="select" data-steam="steamQuality">
+              <option value="AUTO">По профилю</option>
+              <option value="HIGH">Высокое</option>
+              <option value="MEDIUM">Среднее</option>
+              <option value="LOW">Лёгкое</option>
+            </select>
+          </label>
+          <button type="button" class="control" id="btn-test-steam">Test steam</button>
         </section>
 
         <section class="group" aria-labelledby="legend-comparison">

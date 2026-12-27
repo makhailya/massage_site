@@ -47,8 +47,8 @@ SCENE_RUNTIME = (
     "js/scene/world/materials.js", "js/scene/world/lighting.js",
     "js/scene/world/camera.js", "js/scene/world/stones.js",
     "js/scene/world/hero-scene.js",
-    "js/scene/world/candle.js", "js/scene/world/water.js", "js/scene/world/reflections.js",
-    "js/scene/shaders/flame.js", "js/scene/shaders/water.js",
+    "js/scene/world/candle.js", "js/scene/world/water.js", "js/scene/world/reflections.js", "js/scene/world/steam.js",
+    "js/scene/shaders/flame.js", "js/scene/shaders/water.js", "js/scene/shaders/steam.js",
     "js/vendor/three/three.module.js", "js/vendor/three/three.core.js",
     "js/vendor/three/LICENSE", "js/vendor/three/README.md",
 )

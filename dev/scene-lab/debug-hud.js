@@ -28,6 +28,7 @@ function buildRows(root) {
     ['programs', 'Programs'],
     ['flame', 'Пламя / свет'],
     ['reflection', 'Отражения / target'],
+    ['steam', 'Пар / события'],
     ['ripples', 'Круги / буфер'],
     ['webgl', 'WebGL'],
     ['pause', 'Пауза'],
@@ -77,6 +78,8 @@ export function createDebugHud({ mount, getState, refreshMs = 250 }) {
     const flame = world?.flameState, candle = world?.candleDiagnostics, water = world?.waterDiagnostics;
     values.flame.textContent = flame && candle ? `${flame.intensity.toFixed(2)} / ${candle.lightIntensity.toFixed(2)}` : '—';
     values.reflection.textContent = water ? `${water.reflectionMode} / ${water.reflectionSize ? water.reflectionSize + '²' : '—'}` : '—';
+    const steam = world?.steamDiagnostics;
+    values.steam.textContent = steam ? `${steam.quality ?? '—'} / ${steam.activeEvents ?? 0}` : '—';
     values.ripples.textContent = water ? `${water.activeRipples} / ${water.rippleCapacity}` : '—';
 
     values.webgl.textContent = host

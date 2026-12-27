@@ -4,6 +4,7 @@ import {
   CAMERA_MODES,
   CANDLE_DEFAULTS,
   WATER_DEFAULTS,
+  STEAM_DEFAULTS, STEAM_PRESETS,
   COMPOSITIONS,
   HUD,
   LIGHTING_DEFAULTS,
@@ -50,6 +51,9 @@ const toneSelect = document.getElementById('tone-mapping');
 const importInput = document.getElementById('import-file');
 const effectsSelect = document.getElementById('effects-mode');
 const btnTestRipple = document.getElementById('btn-test-ripple');
+const steamPresetSelect = document.getElementById('steam-preset');
+const steamModeSelect = document.getElementById('steam-mode');
+const btnTestSteam = document.getElementById('btn-test-steam');
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -102,10 +106,10 @@ function initialEffectSettings(name, defaults) {
   const values = {};
   for (const [key, value] of Object.entries(defaults)) {
     if (key === 'enabled') values[key] = boolParam(name, value);
-    else if (typeof value === 'number') values[key] = clamp(numberParam(key, value), 0, 2);
+    else if (typeof value === 'number') values[key] = clamp(numberParam(key, value), 0, key === 'progress' ? 1 : 2);
     else {
       const mode = (params.get(key) || value).toUpperCase();
-      values[key] = ['AUTO', 'PLANAR', 'ANALYTIC'].includes(mode) ? mode : value;
+      values[key] = (name === 'steam' ? ['AUTO','HIGH','MEDIUM','LOW'] : ['AUTO', 'PLANAR', 'ANALYTIC']).includes(mode) ? mode : value;
     }
   }
   return values;
@@ -113,6 +117,8 @@ function initialEffectSettings(name, defaults) {
 
 const initialCandleSettings = initialEffectSettings('candle', CANDLE_DEFAULTS);
 const initialWaterSettings = initialEffectSettings('water', WATER_DEFAULTS);
+const steamPresetName = (params.get('steamPreset') || 'NATURAL').toUpperCase();
+const initialSteamSettings = initialEffectSettings('steam', Object.hasOwn(STEAM_PRESETS, steamPresetName) ? STEAM_PRESETS[steamPresetName] : STEAM_DEFAULTS);
 
 const initialQualityRaw = (params.get('quality') || '').toUpperCase();
 const initialCompositionRaw = (params.get('composition') || 'zen-stack').toLowerCase();
@@ -146,6 +152,7 @@ const boot = bootScene({
   material: initialMaterialSettings,
   candle: initialCandleSettings,
   water: initialWaterSettings,
+  steam: initialSteamSettings,
 });
 
 const hud = createDebugHud({
@@ -293,7 +300,8 @@ function syncUiFromWorld() {
 
   const candle = snap.candle || initialCandleSettings;
   const water = snap.water || initialWaterSettings;
-  for (const [name, settings] of [['candle', candle], ['water', water]]) {
+  const steam = snap.steam || initialSteamSettings;
+  for (const [name, settings] of [['candle', candle], ['water', water], ['steam', steam]]) {
     for (const input of document.querySelectorAll(`[data-${name}]`)) {
       const key = input.dataset[name];
       if (key === 'enabled') input.checked = settings.enabled;
@@ -304,6 +312,9 @@ function syncUiFromWorld() {
       }
     }
   }
+  steamPresetSelect.value = Object.entries(STEAM_PRESETS).find(([,preset])=>Object.keys(preset).every(key=>preset[key]===steam[key]))?.[0] || 'CUSTOM';
+  const layers = [steam.stoneDensity, steam.waterDensity, steam.hazeDensity].map(value=>value>0);
+  steamModeSelect.value = !steam.enabled ? 'off' : layers.every(Boolean) ? 'all' : layers.filter(Boolean).length===1 ? ['stone','water','haze'][layers.indexOf(true)] : 'custom';
   effectsSelect.value = candle.enabled ? (water.enabled ? 'both' : 'candle') : (water.enabled ? 'water' : 'none');
   if (app?.domElement) app.domElement.style.touchAction = cameraMode === 'ORBIT' ? 'none' : 'pan-y pinch-zoom';
   compositionSelect.value = composition;
@@ -459,9 +470,11 @@ function renderState(snap) {
   compositionSelect.disabled = !active;
   cameraSelect.disabled = !active;
   toneSelect.disabled = !active;
-  for (const input of document.querySelectorAll('[data-light], [data-mat], [data-candle], [data-water]')) input.disabled = !active;
+  for (const input of document.querySelectorAll('[data-light], [data-mat], [data-candle], [data-water], [data-steam]')) input.disabled = !active;
   effectsSelect.disabled = !active;
   btnTestRipple.disabled = !active || snap.paused || !snap.water?.enabled;
+  steamPresetSelect.disabled = !active; steamModeSelect.disabled = !active;
+  btnTestSteam.disabled = !active || snap.paused || !snap.steam?.enabled;
   btnDebug.disabled = !active && snap.status !== 'static';
 
   if (active) syncUiFromWorld();
@@ -647,8 +660,8 @@ for (const input of document.querySelectorAll('[data-mat]')) {
 }
 
 // --- Candle and water -------------------------------------------------------
-for (const name of ['candle', 'water']) {
-  const method = name === 'candle' ? 'applyCandle' : 'applyWater';
+for (const name of ['candle', 'water', 'steam']) {
+  const method = {candle:'applyCandle',water:'applyWater',steam:'applySteam'}[name];
   for (const input of document.querySelectorAll(`[data-${name}]`)) {
     input.addEventListener('input', () => {
       const key = input.dataset[name];
@@ -660,6 +673,19 @@ for (const name of ['candle', 'water']) {
 effectsSelect.addEventListener('change', () => {
   const mode = effectsSelect.value;
   boot.applyPreset({ candle: { enabled: mode === 'candle' || mode === 'both' }, water: { enabled: mode === 'water' || mode === 'both' } });
+});
+steamPresetSelect.addEventListener('change',()=>{
+  const preset = STEAM_PRESETS[steamPresetSelect.value];
+  if (preset) boot.applySteam(preset);
+});
+steamModeSelect.addEventListener('change',()=>{
+  const mode=steamModeSelect.value;
+  if(mode==='custom')return;
+  if(mode==='off'){boot.applySteam({enabled:false});return;}
+  boot.applySteam({enabled:true,stoneDensity:mode==='all'||mode==='stone'?1:0,waterDensity:mode==='all'||mode==='water'?1:0,hazeDensity:mode==='all'||mode==='haze'?1:0});
+});
+btnTestSteam.addEventListener('click',()=>{
+  setMessage(boot.testSteamInteraction() ? 'Локальное завихрение пара создано.' : 'Нет доступного потока или сцена на паузе.');
 });
 btnTestRipple.addEventListener('click', () => {
   setMessage(boot.testRipple() ? 'Круг на воде создан.' : 'Нет доступного участка воды в кадре или сцена на паузе.');

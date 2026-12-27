@@ -12,7 +12,7 @@ const DEFAULT_FRAME = Object.freeze({
 const MODE_FOV = Object.freeze({
   CINEMATIC: 33,
   MOBILE: 38,
-  DETAIL: 32, CANDLE: 30, WATER: 37,
+  DETAIL: 32, CANDLE: 30, WATER: 37, STEAM: 36,
   TOP: 34,
   SIDE: 34,
   ORBIT: 33,
@@ -87,6 +87,11 @@ export function createCameraRig({ camera, composition = 'zen-stack', mode = 'CIN
     if (modeName === 'WATER') {
       target.set(2.77,.25,-.11);dir=directionFromOffset([1.54,.79,1.34]);
       return {position:target.clone().addScaledVector(dir,fitDistance(1.25,fov,aspect)),target,fov};
+    }
+    if (modeName === 'STEAM') {
+      target.copy(center); target.y += .95; target.x += .2;
+      dir = directionFromOffset([-.06, .12, 1]);
+      return { position:target.clone().addScaledVector(dir,fitDistance(1.48,fov,aspect)), target, fov };
     }
     if (modeName === 'DETAIL') {
       target.copy(frame.detailPoint);

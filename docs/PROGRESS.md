@@ -1,6 +1,6 @@
 # Прогресс разработки
 
-Обновлено: 2026-12-27, SPA-005/006 реализованы локально; визуальная приёмка владельцем.
+Обновлено: 2026-12-27, SPA-007 термальная атмосфера реализована в feature-ветке.
 
 ## Состояние
 
@@ -16,7 +16,8 @@
 - **SPA-004A:** текущая реализация в `feature/warm-serenity-3d`, локальный коммит; production/main не изменён, push/merge/deploy не выполнялись.
 - **SPA-004B:** реализована на базе `d67001b`, проверена локально; мердж/push/deploy запрещены до отдельного решения.
 - **SPA-005/006:** база `5324de9187435308ee14b6ff8ff5c62b6e1bd10c`; Living Flame & Water, локальная ветка, production неизменён.
-- **Следующая задача:** визуальная приёмка SPA-005/006 владельцем; SPA-007 не начинали.
+- **SPA-007:** база 647c5ff802ab72c3c42a4f6afe7c7e9cc0b95574, три пространственных слоя пара, preset и ранний pointer interaction.
+- **Следующая задача:** визуальная приёмка SPA-007 владельцем; SPA-008 не начинали.
 
 ## Завершено
 
@@ -49,6 +50,8 @@
   - Предпросмотр подготовленной статической сборки, Mac `http://127.0.0.1:8148/massage_site/dev/scene-lab/`, LAN `http://192.168.3.244:8149/massage_site/dev/scene-lab/?camera=MOBILE&clean=1&quality=HIGH` (локально 12 ч, LAN 6 ч; 8/8 URL HTTP200 + ready в Chromium на Mac, физический iPhone нет).
   - Артефакты и фактические GPU/rAF измерения: `~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-006/`. Подробности и caveats в PERFORMANCE.md/SPA-006_REPORT.md. Визуал не фото-идентичен: воск и отражения процедурные, пар специально отсутствует.
 
+- **SPA-007 (2026-12-27):** GPT-6.2-Astra, несколько художественных итераций и реальные последовательности кадров, пространственные деформируемые оболочки и ограниченные аналитические лобы; общая R8 32³ noise tile, shared FlameState, три слоя hot stone / thermal water / ambient haze. Основной агент: контракты, presets/URL/JSON, QualityManager integration, STEAM detail, отдельные hit-test событий, pause/visibility/context restore, проверка 6 targeted tests и полный regression 56/56 browser + 23/23 pytest, Ruff. Рекомендуется NATURAL; для воды THERMAL + WATER. SPA-006 художественно не менялся, baseline при steam=0 и зафиксированном нулевом времени совпал пиксель-в-пиксель (0/1 573 352). Все 8 tier/DPR ~60 FPS, GPU p95 10,62–13,91 мс; HIGH/DPR2 off→all +1,93 median/+1,73 p95 мс. Полные замеры/QA в PERFORMANCE.md и внешнем отчёте. Артефакты: ~/Develop/archive/agent-runs/massage_site/2026-12-27-spa-007/. 12/12 preview URL HTTP200/ready; Mac 127.0.0.1:8158, LAN 192.168.3.244:8159 до 23:04 (27 декабря, UTC+5), физический iPhone не проверен. Шесть MP4 H.264 без аудио, полный ZIP и lite. Production не изменён.
+
 ## Проверки SPA-003/SPA-004A (исторический итог)
 
 - `package_site.py` + `check_site.py`: `OK: 4 HTML pages, 2 sitemap URLs, 0 JS imports…` — production без 3D (интеграция — SPA-011).
@@ -71,4 +74,4 @@
 
 ## Следующий шаг
 
-Остановиться на SPA-005/006. Владелец проверяет живую сцену; SPA-007 (объёмный пар) только по следующему поручению. Не push/merge/deploy.
+Остановиться на SPA-007. Владелец проверяет атмосферу; SPA-008 только по следующему поручению. Не push/merge/deploy.

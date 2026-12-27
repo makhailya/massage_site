@@ -1,7 +1,7 @@
 /** Hero scene: seamless studio backdrop, slate stage, basalt stones, lighting and camera (SPA-003/004). */
 import * as THREE from '../../vendor/three/three.module.js';
 import {
-  CANDLE_DEFAULTS, WATER_DEFAULTS,
+  CANDLE_DEFAULTS, WATER_DEFAULTS, STEAM_DEFAULTS,
   LIGHTING_DEFAULTS,
   MATERIAL_DEFAULTS,
   SCENE_LIMITS,
@@ -15,6 +15,7 @@ import { createSlateMaterial, setContactPads, updateSlateMaterial } from './mate
 import { createStoneField } from './stones.js';
 import { createCandle } from './candle.js';
 import { createWater } from './water.js';
+import { createSteam } from './steam.js';
 
 const BACKGROUND_HEX = 0x100e0c;
 const BACKGROUND_CSS = '#100e0c';
@@ -212,7 +213,7 @@ export function createHeroScene({
   cameraMode = 'CINEMATIC',
   lighting: initialLighting = {},
   material: initialMaterial = {},
-  candle: initialCandle = {}, water: initialWater = {},
+  candle: initialCandle = {}, water: initialWater = {}, steam: initialSteam = {},
   motionEnabled = true,
 }) {
   let disposed = false;
@@ -287,6 +288,7 @@ export function createHeroScene({
 
   const candle = createCandle(root,quality.profile,initialCandle,currentComposition);
   const water = createWater({root,renderer,camera,profile:quality.profile,input:initialWater,ground,slate,stones:stones.stones,candle});
+  const steam = createSteam({root,renderer,camera,profile:quality.profile,input:initialSteam,stones:stones.stones,slate,candle,water});
 
   function applyCandle(next) {
     const result=candle.apply(next);cameraRig.setRitualFraming(result.enabled);water.refreshObjects();water.update(0);return result;
@@ -330,7 +332,7 @@ export function createHeroScene({
     if (disposed || !isComposition(name)) return false;
     currentComposition = name;
     stones.setComposition(name);
-    candle.setComposition(name);water.refreshObjects();
+    candle.setComposition(name);water.refreshObjects();steam.refreshObjects();
     cameraRig.setComposition(name, { immediate });
     // Recompute frame then move the camera smoothly (or immediately for tests).
     applyStoneFrame({ immediate });
@@ -375,7 +377,7 @@ export function createHeroScene({
   function applyQuality(profile) {
     if (disposed) return;
     stones.applyQuality(profile);
-    candle.applyQuality(profile);water.applyQuality(profile);
+    candle.applyQuality(profile);water.applyQuality(profile);steam.applyQuality(profile);steam.refreshObjects();
     lights.applyQuality(profile);
     syncFocus();
     if (cameraRig.mode !== 'ORBIT') cameraRig.update(0);
@@ -383,7 +385,7 @@ export function createHeroScene({
 
   function onResize(width, height) {
     if (disposed) return;
-    cameraRig.setAspect(width, height);water.refreshObjects();
+    cameraRig.setAspect(width, height);water.refreshObjects();steam.refreshObjects();
   }
 
   function setWireframe(enabled) {
@@ -394,7 +396,7 @@ export function createHeroScene({
   function update(frame) {
     if (disposed) return;
     cameraRig.update(frame.delta);
-    candle.update(frame.delta); water.update(frame.delta);
+    candle.update(frame.delta); water.update(frame.delta); steam.update(frame.delta);
   }
 
   function resetCamera() {
@@ -410,7 +412,7 @@ export function createHeroScene({
     applyToneMapping();
     stones.applyMaterial(material);
     stones.reset();
-    applyCandle(CANDLE_DEFAULTS);water.apply(WATER_DEFAULTS);
+    applyCandle(CANDLE_DEFAULTS);water.apply(WATER_DEFAULTS);steam.apply(STEAM_DEFAULTS);steam.refreshObjects();
     for (const slateMaterial of slateMaterials) updateSlateMaterial(slateMaterial, material.wetness * 0.93);
     cameraRig.reset({ immediate: true });
   }
@@ -422,6 +424,7 @@ export function createHeroScene({
       candle: candle.settings(), water:water.settings(),
       flameState:{...candle.state,position:candle.state.position.toArray()},
       candleDiagnostics:candle.getStats(),waterDiagnostics:water.getStats(),
+      steam: steam.settings(), steamDiagnostics: steam.getStats(),
       composition: currentComposition,
       lighting: { ...lighting },
       camera: cameraRig.getState(),
@@ -439,6 +442,7 @@ export function createHeroScene({
   function dispose() {
     if (disposed) return;
     disposed = true;
+    safeDispose(() => steam.dispose());
     safeDispose(() => water.dispose());
     safeDispose(() => candle.dispose());
     scene.remove(root);
@@ -467,9 +471,11 @@ export function createHeroScene({
     slate,
     stones,
     lights,
-    cameraRig, candle, water,
+    cameraRig, candle, water, steam,
     applyCandle,applyWater:water.apply,getCandle:candle.settings,getWater:water.settings,
-    testRipple:water.testRipple,waterPointer:water.pointer,beforeRender:water.beforeRender,onContextRestored:water.onContextRestored,
+    testRipple:water.testRipple,waterPointer:water.pointer,beforeRender:water.beforeRender,
+    applySteam:steam.apply,getSteam:steam.settings,steamPointer:steam.pointer,testSteamInteraction:steam.testInteraction,setSteamProgress:steam.setProgress,
+    onContextRestored() { water.onContextRestored(); steam.onContextRestored?.(); },
     setComposition,
     setCameraMode,
     setCameraProgress,
